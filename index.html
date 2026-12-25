@@ -540,7 +540,8 @@ option{background:#14161c; color:#f4ede2}
 
   /* ============================================================
      Now Playing — 아이패드 사파리용 자동 인식 웹앱
-     · 마이크 5초 클립 → AudD(api.audd.io) → 79장 우선 매칭 → Now Playing
+     · 마이크 8초 클립 → AudD(api.audd.io) → 79장 우선 매칭 → Now Playing
+     · Shazam 단축어 URL(?artist=…&title=…&album=…&art=…)로 바로 표시
      · 설정(토큰·간격·Wake Lock)은 이 기기 localStorage에만 저장
      ============================================================ */
   var STORAGE = { token: 'np:token', interval: 'np:interval', wake: 'np:wake', rpm: 'np:rpm' };
@@ -701,6 +702,33 @@ option{background:#14161c; color:#f4ede2}
     renderDrawer();
     // 커버가 비어 있으면(컬렉션 미매칭 + AudD 아트워크 없음) iTunes Search API 폴백
     if (!cover) requestItunesCover(state.current);
+  }
+  /* ---------- Shazam 단축어 URL 파라미터 수신 (?artist=…&title=…&album=…&art=…) ---------- */
+  function readQueryParams(){
+    var params;
+    try { params = new URLSearchParams(window.location.search || ''); }
+    catch (e) { return null; }
+    function pick(name){
+      var v = params.get(name);
+      return v == null ? '' : String(v).trim();
+    }
+    var q = { artist: pick('artist'), title: pick('title'), album: pick('album'), art: pick('art') };
+    if (!q.artist && !q.title) return null;
+    return q;
+  }
+  function applyUrlQuery(){
+    var q = readQueryParams();
+    if (!q) return false;
+    // art는 apple_music.artwork.url처럼 전달 → 컬렉션 매칭 시 공식 커버, 미매칭 시 art → 없으면 iTunes 폴백
+    var result = { artist: q.artist, title: q.title, album: q.album };
+    if (q.art) result.apple_music = { artwork: { url: q.art } };
+    showRecognition(result);
+    if (state.current && state.current.matched){
+      setStatus('ok', '보유 음반 · Shazam', 8000);
+    } else {
+      setStatus('ok', 'Shazam으로 찾음', 8000);
+    }
+    return true;
   }
   function setCover(src, altText){
     var token = ++state.coverToken;
@@ -1266,6 +1294,15 @@ option{background:#14161c; color:#f4ede2}
     }).catch(function(){ return clip; });
   }
 
+  /* 실제 AudD로 보낼 형식 표시: RPM 보정 성공이면 WAV, 아니면 원본(M4A 등) */
+  function clipFormatLabel(blob){
+    var bt = String((blob && blob.type) || '');
+    if (bt.indexOf('wav') >= 0) return '(WAV 보정)';
+    if (bt.indexOf('mp4') >= 0) return '(M4A 원본)';
+    if (bt.indexOf('webm') >= 0) return '(WebM 원본)';
+    return '(원본)';
+  }
+
   /* ---------- AudD 인식 ---------- */
   function callAudd(blob){
     var bt = String(blob.type || '');
@@ -1354,6 +1391,8 @@ option{background:#14161c; color:#f4ede2}
       }
       setStatus('working', needsRpmFix() ? 'LP 속도 보정 후 곡을 확인하는 중…' : '곡을 확인하는 중…');
       return retuneClipForRpm(clip).then(function(sendClip){
+        // 실제 전송 형식을 상태 문구에 함께 표시 (RPM 보정이 iPadOS Safari에서 작동했는지 눈으로 확인)
+        setStatus('working', '곡을 확인하는 중… ' + clipFormatLabel(sendClip.blob));
         return callAudd(sendClip.blob).then(function(result){
           if (!result || (!result.title && !result.artist && !(result.apple_music && result.apple_music.trackName) && !(result.spotify && result.spotify.name))){
             setStatus('warn', '곡을 찾지 못했어요 · 기존 화면 유지', 6000);
@@ -1456,13 +1495,15 @@ option{background:#14161c; color:#f4ede2}
   syncSettingsUI();
   updateAutoUI();
   el.tokenInput.value = state.token || '';
-  if (COLLECTION.length){
-    showCollectionRecord(0);
-  } else {
-    renderNP();
+  if (!applyUrlQuery()){
+    if (COLLECTION.length){
+      showCollectionRecord(0);
+    } else {
+      renderNP();
+    }
+    if (state.token) setStatus('idle', '준비됨 · 자동 인식을 시작해 보세요');
+    else setStatus('idle', 'AudD 토큰을 넣으면 자동 인식이 시작돼요 · 컬렉션은 바로 감상 가능');
   }
-  if (state.token) setStatus('idle', '준비됨 · 자동 인식을 시작해 보세요');
-  else setStatus('idle', 'AudD 토큰을 넣으면 자동 인식이 시작돼요 · 컬렉션은 바로 감상 가능');
   if (state.wake){ requestWake().then(syncSettingsUI); }
   el.listBtn.setAttribute('aria-expanded', 'false');
 })();

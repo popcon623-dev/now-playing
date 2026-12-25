@@ -12,6 +12,19 @@
 >
 > ⚙ 설정의 **LP 실제 속도 (RPM)** 에 아이폰 RPM 앱 측정값(30~36)을 넣으면, 녹음 클립을 기기 안에서 `33.33 / rpm` 속도로 리샘플링(모노 16-bit WAV)해 전송합니다. AudD 호출 횟수는 늘지 않습니다. 기본값 `33.33`이면 보정 없이 `.m4a` 그대로 전송합니다.
 
+## Shazam 단축어 연동 (URL 파라미터)
+
+아이패드 기본 `단축어` 앱의 **Shazam 음악 인식** 결과를 아래 주소 형식으로 열면, AudD 토큰 없이(무료·무제한)도 바로 Now Playing 화면이 뜹니다.
+
+```
+https://popcon623-dev.github.io/now-playing/?artist=Adele&title=Someone+Like+You
+```
+
+- `artist`, `title` — 하나만 있어도 동작합니다. `+`는 공백, 한글은 URL 인코딩 그대로 처리됩니다.
+- `album` (선택) — 컬렉션 매칭 정확도를 높입니다.
+- `art` (선택) — 앨범 커버 이미지 URL. 없으면 79장 컬렉션 우선 매칭 → 미매칭 시 iTunes Search API 600×600 폴백.
+- 컬렉션 매칭 시 상태바에 `보유 음반 · Shazam`, 일반 인식이면 `Shazam으로 찾음`으로 표시됩니다.
+
 ## 폴더 구성
 
 - `index.html` — 다크 하이파이 UI · 자동 인식 엔진 · 설정 패널 · 전체화면 Now Playing
