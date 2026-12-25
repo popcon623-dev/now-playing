@@ -88,6 +88,19 @@ input, select{font:inherit; color:inherit}
 .status-dot[data-kind="warn"]{background:#e8b15e}
 .status-dot[data-kind="err"]{background:#ea8577}
 @keyframes pulse{50%{opacity:.3}}
+/* ---------- 원격 수신 상태 (ntfy.sh SSE) ---------- */
+.remote{
+  display:inline-flex; align-items:center; gap:6px; min-height:30px; flex:none;
+  padding:3px 11px 3px 9px; border-radius:999px;
+  background:rgba(244,237,226,.05); border:1px solid var(--line);
+  font-size:11.5px; font-weight:650; letter-spacing:.01em; color:rgba(244,237,226,.72);
+  white-space:nowrap;
+}
+.remote-dot{width:7px; height:7px; border-radius:50%; background:#8b919c; flex:none}
+.remote-dot[data-state="connecting"]{background:var(--amber); animation:pulse 1.1s ease-in-out infinite}
+.remote-dot[data-state="open"]{background:#84d49f; box-shadow:0 0 0 3px rgba(132,212,159,.18)}
+.remote-dot[data-state="retry"]{background:#ea8577; animation:pulse 1.1s ease-in-out infinite}
+.remote-text{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:130px}
 .iconbtn{
   width:46px; height:46px; border-radius:50%; flex:none;
   display:inline-flex; align-items:center; justify-content:center;
@@ -395,6 +408,10 @@ option{background:#14161c; color:#f4ede2}
       <span class="counter" id="counter" hidden></span>
     </div>
     <div class="top-actions">
+      <span class="remote" id="remoteStatus" role="status" aria-live="off" hidden>
+        <span class="remote-dot" id="remoteDot" data-state="connecting" aria-hidden="true"></span>
+        <span class="remote-text" id="remoteText">원격 연결 중…</span>
+      </span>
       <span class="status" id="status" role="status" aria-live="polite">
         <span class="status-dot" id="statusDot" data-kind="idle"></span>
         <span class="status-text" id="statusText">준비됨</span>
@@ -515,6 +532,11 @@ option{background:#14161c; color:#f4ede2}
       <input class="input" id="rpmInput" type="number" inputmode="decimal" min="30" max="36" step="0.01" value="33.33" placeholder="33.33" autocomplete="off">
       <p class="hint" id="rpmHint">33.33이면 보정 없음 · 아이폰 RPM 앱 측정값을 넣으면 API 추가 비용 없이 자동 보정</p>
     </div>
+    <div class="field">
+      <label class="label" for="roomInput">원격 수신 방 코드 (iPhone 연동)</label>
+      <input class="input" id="roomInput" type="text" placeholder="영문·숫자·- _ 4~64자" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="64">
+      <p class="hint" id="roomHint">iPhone 단축어에서 같은 코드로 곡을 보내면 이 화면이 자동으로 바뀝니다. 비워 두면 원격 대기 OFF.</p>
+    </div>
     <div class="toggle-row">
       <div>
         <span class="label">화면 꺼짐 방지</span>
@@ -522,7 +544,7 @@ option{background:#14161c; color:#f4ede2}
       </div>
       <label class="switch"><input type="checkbox" id="wakeToggle" aria-label="화면 꺼짐 방지"><span aria-hidden="true"></span></label>
     </div>
-    <p class="note">토큰과 설정은 이 기기의 localStorage에만 저장되며 다른 곳으로 보내지 않습니다. 곡을 인식할 때만 8초 오디오 클립과 토큰이 AudD(api.audd.io)로 전송되고, 앨범 커버가 없을 때는 가수·앨범명으로 iTunes Search API(itunes.apple.com)에서 커버만 찾아옵니다. 그 밖의 외부 전송은 없어요.</p>
+    <p class="note">토큰과 설정은 이 기기의 localStorage에만 저장되며 다른 곳으로 보내지 않습니다. 곡을 인식할 때만 8초 오디오 클립과 토큰이 AudD(api.audd.io)로 전송되고, 앨범 커버가 없을 때는 가수·앨범명으로 iTunes Search API(itunes.apple.com)에서 커버만 찾아옵니다. 원격 수신을 켜면 ntfy.sh로 같은 방 코드의 곡 정보만 받아옵니다. 원격 방 코드는 이 기기 localStorage에만 저장됩니다. iPhone 단축어에서 같은 코드로 POST하면 아이패드 화면이 새로고침 없이 자동 전환됩니다.</p>
     <div class="sheet-foot">
       <button type="button" class="btn ghost" id="setCancel">닫기</button>
       <button type="button" class="btn accent" id="setSave">저장</button>
@@ -544,7 +566,7 @@ option{background:#14161c; color:#f4ede2}
      · Shazam 단축어 URL(?artist=…&title=…&album=…&art=…)로 바로 표시
      · 설정(토큰·간격·Wake Lock)은 이 기기 localStorage에만 저장
      ============================================================ */
-  var STORAGE = { token: 'np:token', interval: 'np:interval', wake: 'np:wake', rpm: 'np:rpm' };
+  var STORAGE = { token: 'np:token', interval: 'np:interval', wake: 'np:wake', rpm: 'np:rpm', room: 'np:room' };
   var COLLECTION = Array.isArray(window.USER_COLLECTION) ? window.USER_COLLECTION.slice() : [];
   var Matcher = window.NowPlayingMatcher;
   var matcher = (Matcher && COLLECTION.length) ? Matcher.createMatcher(COLLECTION) : null;
@@ -553,6 +575,9 @@ option{background:#14161c; color:#f4ede2}
   var INTERVALS = [10, 15, 30, 60];
   var ITUNES_SEARCH = 'https://itunes.apple.com/search';
   var RPM_DEFAULT = 33.33, RPM_MIN = 30.0, RPM_MAX = 36.0, RPM_TOL = 0.05;
+  var NTFY_SSE_BASE = 'https://ntfy.sh/';
+  var ROOM_RE = /^[a-zA-Z0-9_-]{4,64}$/;
+  var REMOTE_RETRY_MS = 5000;
   var PLAY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13l11-6.5z"/></svg>';
   var PAUSE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="5" width="3.6" height="14" rx="1" fill="currentColor"/><rect x="13.4" y="5" width="3.6" height="14" rx="1" fill="currentColor"/></svg>';
 
@@ -568,7 +593,8 @@ option{background:#14161c; color:#f4ede2}
     drawerSearch: $('drawerSearch'), drawerChips: $('drawerChips'), drawerList: $('drawerList'),
     setScrim: $('setScrim'), settings: $('settings'), setClose: $('setClose'), setCancel: $('setCancel'), setSave: $('setSave'),
     tokenInput: $('tokenInput'), setInterval: $('setInterval'), wakeToggle: $('wakeToggle'), wakeHint: $('wakeHint'),
-    rpmInput: $('rpmInput'), rpmHint: $('rpmHint'),
+    rpmInput: $('rpmInput'), rpmHint: $('rpmHint'), roomInput: $('roomInput'),
+    remoteStatus: $('remoteStatus'), remoteDot: $('remoteDot'), remoteText: $('remoteText'),
     toast: $('toast')
   };
 
@@ -580,7 +606,8 @@ option{background:#14161c; color:#f4ede2}
     shuffle: false, spinning: true, list: [], index: -1,
     micStream: null, audioCtx: null, analyser: null, levelData: null, levelRaf: 0, level: 0, levelEverPositive: false,
     wakeSentinel: null, coverToken: 0, toastTimer: null,
-    rpm: RPM_DEFAULT, reqId: 0
+    rpm: RPM_DEFAULT, reqId: 0,
+    room: '', remoteEs: null, remoteRoom: '', remoteState: 'off', remoteRetryTimer: null
   };
 
   function safeStorageGet(k){ try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -596,11 +623,13 @@ option{background:#14161c; color:#f4ede2}
     state.wake = safeStorageGet(STORAGE.wake) === '1';
     var rpm = parseFloat(safeStorageGet(STORAGE.rpm));
     state.rpm = validRpm(rpm) ? (Math.round(rpm * 100) / 100) : RPM_DEFAULT;
+    state.room = normalizeRoom(safeStorageGet(STORAGE.room));
   }
   function syncSettingsUI(){
     el.intervalSel.value = String(state.interval);
     el.setInterval.value = String(state.interval);
     el.rpmInput.value = formatRpm(state.rpm);
+    el.roomInput.value = state.room || '';
     var wakeOk = hasWakeLock();
     el.wakeBtn.hidden = !wakeOk;
     el.wakeToggle.disabled = !wakeOk;
@@ -729,6 +758,151 @@ option{background:#14161c; color:#f4ede2}
       setStatus('ok', 'Shazam으로 찾음', 8000);
     }
     return true;
+  }
+  /* ---------- 원격 수신 (ntfy.sh SSE — iPhone 단축어 → 아이패드 실시간 곡 전환) ---------- */
+  // 방 코드: trim 후 영문·숫자·- _ 4~64자만 수용 (공개 토픽 서비스이므로 추측하기 어려운 무작위 코드 권장)
+  function normalizeRoom(v){
+    var s = String(v == null ? '' : v).trim();
+    return ROOM_RE.test(s) ? s : '';
+  }
+  function readRoomQuery(){
+    try {
+      var params = new URLSearchParams(window.location.search || '');
+      if (!params.has('room')) return '';
+      return normalizeRoom(params.get('room'));
+    } catch (e) { return ''; }
+  }
+  function pickText(v){ return (typeof v === 'string' || typeof v === 'number') ? String(v).trim() : ''; }
+  function pickRemotePayload(o){
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+    var p = {
+      artist: pickText(o.artist || o.artistName),
+      title: pickText(o.title || o.track || o.trackName),
+      album: pickText(o.album || o.albumName || o.collectionName),
+      art: pickText(o.art || o.artwork || o.artworkUrl || o.image || o.cover)
+    };
+    return (p.artist || p.title) ? p : null;
+  }
+  /* 관대한 메시지 파싱: ① JSON 객체 ② 쿼리 문자열(artist=…&title=…) ③ 구분자(|| · " - ") */
+  function parseRemoteMessage(input){
+    var raw = String(input == null ? '' : input).trim();
+    if (!raw) return null;
+    if (raw.charAt(0) === '{' || raw.charAt(0) === '['){
+      var obj = null;
+      try { obj = JSON.parse(raw); } catch (e) { obj = null; }
+      if (obj && typeof obj === 'object' && !Array.isArray(obj)){
+        var ev = pickText(obj.event).toLowerCase();
+        if (ev && ev !== 'message') return null;   // ntfy open / keepalive / poll_request 등 무시
+        if (typeof obj.message === 'string') return parseRemoteMessage(obj.message); // ntfy wrapper { event:"message", message:"…" }
+        return pickRemotePayload(obj);             // JSON 본문을 그대로 보낸 경우
+      }
+    }
+    if (raw.charAt(0) === '"' && raw.charAt(raw.length - 1) === '"'){
+      try { return parseRemoteMessage(JSON.parse(raw)); } catch (e) {}
+    }
+    if (raw.indexOf('=') >= 0 && raw.indexOf('||') < 0 && raw.indexOf(' - ') < 0){
+      try {
+        var qs = new URLSearchParams(raw.charAt(0) === '?' ? raw.slice(1) : raw);
+        var q = { artist: pickText(qs.get('artist')), title: pickText(qs.get('title')), album: pickText(qs.get('album')), art: pickText(qs.get('art')) };
+        if (q.artist || q.title) return q;
+      } catch (e) {}
+    }
+    var sep = raw.indexOf('||') >= 0 ? '||' : (raw.indexOf(' - ') >= 0 ? ' - ' : '');
+    if (sep){
+      var at = raw.indexOf(sep);
+      var a = raw.slice(0, at).trim();
+      var t = raw.slice(at + sep.length).trim();
+      if (a && t) return { artist: a, title: t, album: '', art: '' }; // "Adele || Someone Like You" · "Adele - Someone Like You"
+    }
+    return null;
+  }
+  function handleRemoteEvent(ev){
+    var p = parseRemoteMessage(ev && ev.data);
+    if (!p) return;
+    var result = { artist: p.artist, title: p.title, album: p.album || '' };
+    if (p.art) result.apple_music = { artwork: { url: p.art } };
+    showRecognition(result);
+    if (state.current && state.current.matched){
+      setStatus('ok', '보유 음반 · 원격', 8000);
+    } else {
+      setStatus('ok', '원격으로 수신', 8000);
+    }
+  }
+  function renderRemoteStatus(){
+    var st = state.remoteState;
+    var on = !!state.room && st !== 'off';
+    el.remoteStatus.hidden = !on;
+    if (!on) return;
+    el.remoteDot.dataset.state = st;
+    el.remoteStatus.dataset.state = st;
+    el.remoteText.textContent = st === 'open' ? '원격 대기 중' : (st === 'retry' ? '원격 재연결 중…' : '원격 연결 중…');
+  }
+  function setRemoteState(st){
+    state.remoteState = st;
+    renderRemoteStatus();
+  }
+  function closeRemote(){
+    if (state.remoteRetryTimer){ clearTimeout(state.remoteRetryTimer); state.remoteRetryTimer = null; }
+    if (state.remoteEs){
+      var old = state.remoteEs;
+      state.remoteEs = null;
+      old.onopen = null; old.onerror = null; old.onmessage = null;
+      try { old.close(); } catch (e) {}
+    }
+    state.remoteRoom = '';
+  }
+  function scheduleRemoteReconnect(room){
+    if (state.remoteRetryTimer) return;
+    state.remoteRetryTimer = setTimeout(function(){
+      state.remoteRetryTimer = null;
+      if (state.room !== room || state.remoteEs) return;
+      connectRemote(room);
+    }, REMOTE_RETRY_MS);
+  }
+  function connectRemote(room){
+    room = normalizeRoom(room);
+    if (!room){
+      closeRemote();
+      state.room = '';
+      setRemoteState('off');
+      return;
+    }
+    // 같은 방 코드로 이미 살아 있는 연결이 있으면 중복 연결하지 않는다
+    if (state.remoteEs && state.remoteRoom === room && state.remoteEs.readyState !== 2) return;
+    closeRemote();
+    state.room = room;
+    state.remoteRoom = room;
+    if (typeof window.EventSource !== 'function'){
+      setRemoteState('retry');
+      scheduleRemoteReconnect(room);
+      return;
+    }
+    setRemoteState('connecting');
+    var es = null;
+    try { es = new window.EventSource(NTFY_SSE_BASE + room + '/sse'); } catch (e) { es = null; }
+    if (!es){ setRemoteState('retry'); scheduleRemoteReconnect(room); return; }
+    state.remoteEs = es;
+    es.onopen = function(){
+      if (state.remoteEs !== es) return;
+      setRemoteState('open');
+    };
+    es.onerror = function(){
+      if (state.remoteEs !== es) return;
+      if (es.readyState === 2){
+        // 브라우저가 자동 재시도를 포기한 상태 → 잠시 뒤 직접 다시 연결
+        try { es.close(); } catch (e) {}
+        state.remoteEs = null;
+        state.remoteRoom = '';
+        setRemoteState('retry');
+        scheduleRemoteReconnect(room);
+      } else {
+        setRemoteState('retry'); // 브라우저가 자동 재연결 중
+      }
+    };
+    es.onmessage = function(ev){
+      if (state.remoteEs !== es) return;
+      handleRemoteEvent(ev);
+    };
   }
   function setCover(src, altText){
     var token = ++state.coverToken;
@@ -967,6 +1141,7 @@ option{background:#14161c; color:#f4ede2}
     el.tokenInput.value = state.token || '';
     el.setInterval.value = String(state.interval);
     el.rpmInput.value = formatRpm(state.rpm);
+    el.roomInput.value = state.room || '';
     var wakeOk = hasWakeLock();
     el.wakeToggle.disabled = !wakeOk;
     el.wakeToggle.checked = wakeOk && state.wake;
@@ -980,6 +1155,13 @@ option{background:#14161c; color:#f4ede2}
     el.settings.hidden = true;
   }
   function saveSettings(){
+    var roomRaw = (el.roomInput.value || '').trim();
+    var room = roomRaw ? normalizeRoom(roomRaw) : '';
+    if (roomRaw && !room){
+      toast('방 코드는 영문·숫자·- _ 4~64자만 쓸 수 있어요');
+      try { el.roomInput.focus(); } catch (e) {}
+      return;
+    }
     state.token = (el.tokenInput.value || '').trim();
     safeStorageSet(STORAGE.token, state.token);
     var iv = parseInt(el.setInterval.value, 10);
@@ -991,6 +1173,12 @@ option{background:#14161c; color:#f4ede2}
     if (rpmRaw > RPM_MAX) rpmRaw = RPM_MAX;
     state.rpm = Math.round(rpmRaw * 100) / 100;
     safeStorageSet(STORAGE.rpm, formatRpm(state.rpm));
+    if (room !== state.room){
+      state.room = room;
+      if (room) safeStorageSet(STORAGE.room, room);
+      else { try { localStorage.removeItem(STORAGE.room); } catch (e) {} }
+      connectRemote(room); // 변경 → 기존 EventSource 닫고 새 코드로 연결 · 해제 → 원격 대기 OFF
+    }
     var wantWake = hasWakeLock() && el.wakeToggle.checked;
     if (wantWake !== state.wake){
       setWake(wantWake, { quiet: true });
@@ -1041,6 +1229,7 @@ option{background:#14161c; color:#f4ede2}
     if (document.visibilityState !== 'visible') return;
     if (state.wake && !state.wakeSentinel) requestWake();
     if (state.autoOn && !state.listening && !state.autoTimer) scheduleNext(1);
+    if (state.room && (!state.remoteEs || state.remoteEs.readyState === 2)) connectRemote(state.room);
   });
   document.addEventListener('pointerdown', function(){
     if (state.wake && !state.wakeSentinel) requestWake();
@@ -1495,6 +1684,9 @@ option{background:#14161c; color:#f4ede2}
   syncSettingsUI();
   updateAutoUI();
   el.tokenInput.value = state.token || '';
+  // URL 쿼리 ?room=<code> → np:room 에 저장하고 즉시 연결
+  var qRoom = readRoomQuery();
+  if (qRoom){ state.room = qRoom; safeStorageSet(STORAGE.room, qRoom); el.roomInput.value = qRoom; }
   if (!applyUrlQuery()){
     if (COLLECTION.length){
       showCollectionRecord(0);
@@ -1504,6 +1696,7 @@ option{background:#14161c; color:#f4ede2}
     if (state.token) setStatus('idle', '준비됨 · 자동 인식을 시작해 보세요');
     else setStatus('idle', 'AudD 토큰을 넣으면 자동 인식이 시작돼요 · 컬렉션은 바로 감상 가능');
   }
+  if (state.room) connectRemote(state.room);
   if (state.wake){ requestWake().then(syncSettingsUI); }
   el.listBtn.setAttribute('aria-expanded', 'false');
 })();
