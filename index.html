@@ -275,42 +275,42 @@ option{background:#14161c; color:#f4ede2}
   .sub{font-size:15px}
   .memo{font-size:13.5px; max-height:calc(1.62em * 4)}
   .status-text{max-width:min(34vw, 520px)}
-  .eq{height:clamp(58px, 12vh, 104px); margin:0}
-  .eq-bars{padding:6px 4px 2px}
+  .info .eq{height:clamp(72px, 15vh, 120px); margin:0}
+  .info .eq-bars{padding:6px 2px 2px}
 }
 
 /* ---------- 실시간 소리 반응 이퀄라이저 (가수 위 · 곡명 아래 사이) ---------- */
 .eq{
   position:relative; flex:none; width:100%;
-  height:clamp(44px, 8vh, 64px); margin:2px 0;
+  height:clamp(46px, 9vh, 72px); margin:2px 0;
   display:flex; align-items:stretch;
   border-radius:12px; cursor:pointer;
   -webkit-user-select:none; user-select:none;
   touch-action:manipulation;
 }
 .eq::before{
-  content:""; position:absolute; left:4%; right:4%; bottom:-4px; height:78%; pointer-events:none;
-  background:radial-gradient(62% 100% at 50% 100%, rgba(224,164,92,.20), rgba(224,164,92,0) 72%);
-  filter:blur(7px); opacity:.7; transition:opacity .4s ease;
+  content:""; position:absolute; left:4%; right:4%; bottom:-4px; height:82%; pointer-events:none;
+  background:radial-gradient(60% 100% at 50% 100%, rgba(224,164,92,.22), rgba(224,164,92,0) 72%);
+  filter:blur(8px); opacity:.75; transition:opacity .4s ease;
 }
 .eq[data-state="on"]::before{opacity:1}
 .eq::after{
-  content:""; position:absolute; left:3%; right:3%; bottom:0; height:1px; pointer-events:none;
+  content:""; position:absolute; left:5%; right:5%; bottom:0; height:1px; pointer-events:none;
   background:linear-gradient(90deg, rgba(224,164,92,0), rgba(224,164,92,.42) 22%, rgba(255,229,186,.62) 50%, rgba(224,164,92,.42) 78%, rgba(224,164,92,0));
   opacity:.55; transition:opacity .4s ease;
 }
 .eq-bars{
   position:relative; flex:1; min-width:0; height:100%;
-  display:flex; align-items:flex-end; gap:clamp(2px, .5vw, 5px);
-  padding:4px 6px 2px;
-  -webkit-box-reflect:below 2px linear-gradient(transparent 58%, rgba(255,255,255,.14));
+  display:flex; align-items:flex-end; justify-content:space-between; gap:0;
+  padding:4px 2px 2px;
+  -webkit-box-reflect:below 1px linear-gradient(transparent 62%, rgba(255,255,255,.10));
 }
 .eq-bar{
-  flex:1 1 0; min-width:2px; height:100%; border-radius:999px;
-  transform-origin:50% 100%; transform:scaleY(.08);
+  flex:0 0 auto; width:clamp(3px, .6vw, 7px); min-width:3px; height:100%; border-radius:999px;
+  transform-origin:50% 100%; transform:scaleY(.12);
   background:linear-gradient(180deg, #fff2d9 0%, #f4cb8c 28%, #e0a45c 60%, #9a652f 100%);
   box-shadow:0 0 6px rgba(224,164,92,.25);
-  opacity:.42;
+  opacity:.56;
   animation:eqBreathe 3.2s ease-in-out infinite;
   animation-delay:calc(var(--i, 0) * -0.13s);
   transition:opacity .35s ease;
@@ -321,8 +321,8 @@ option{background:#14161c; color:#f4ede2}
   box-shadow:0 0 8px rgba(224,164,92,.42), 0 0 2px rgba(255,236,204,.55);
 }
 @keyframes eqBreathe{
-  0%, 100%{transform:scaleY(.07)}
-  50%{transform:scaleY(.17)}
+  0%, 100%{transform:scaleY(.11)}
+  50%{transform:scaleY(.28)}
 }
 .eq-chip{
   position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
