@@ -16,8 +16,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600&family=Noto+Sans+KR:wght@300;400;500;600&display=swap">
 <style>
 /* ============================================================
-   탁상시계 · 다크 + 웜골드 (오디오룸 깔맞춤) — iPad mini 4:3 가로
-   기준 화면 1024×768 · 외부 API 키 0개 (Open-Meteo 무료)
+   탁상시계 · 다크 + 웜골드 (오디오룸 깔맞춤) — iPad 전체화면 반응형
+   100vw × 100dvh 풀-뷰포트(레터박스 0) · 외부 API 키 0개 (Open-Meteo 무료)
    ============================================================ */
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%;background:#0d0d10;overflow:hidden}
@@ -34,13 +34,17 @@ body{
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 
 #screen{
-  position:absolute;left:50%;top:50%;
-  width:1024px;height:768px;
-  transform:translate(-50%,-50%);
-  transform-origin:center center;
+  position:fixed;inset:0;left:0;top:0;
+  width:100vw;height:100vh;height:100dvh;
   overflow:hidden;isolation:isolate;
   background:#0d0d10;color:#f4ede2;
   font-variant-numeric:tabular-nums lining-nums;
+  /* 반응형 기준: 시계 숫자 크기(--u)·가로/세로 여백(4.5vw 기준, 세이프에어리어 반영) */
+  --u:min(29vw,49vh);
+  --px:max(clamp(18px,4.5vw,56px),env(safe-area-inset-left,0px));
+  --pxr:max(clamp(18px,4.5vw,56px),env(safe-area-inset-right,0px));
+  --pt:max(clamp(16px,5.2vh,44px),env(safe-area-inset-top,0px));
+  --pb:max(clamp(16px,5.2vh,44px),env(safe-area-inset-bottom,0px));
 }
 .bg{
   position:absolute;inset:0;
@@ -59,6 +63,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
 }
 #shift{
   position:absolute;inset:0;z-index:2;
+  display:flex;flex-direction:column;
+  padding:var(--pt) var(--pxr) var(--pb) var(--px);
   transform:translate3d(var(--sx,0px),var(--sy,0px),0);
   transition:filter .9s ease;
 }
@@ -67,90 +73,96 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
 
 /* ---------- 상단: 날씨(좌) · 날짜(우) ---------- */
 .top{
-  position:absolute;top:44px;left:56px;right:56px;
-  display:flex;justify-content:space-between;align-items:flex-start;gap:24px;
+  flex:none;
+  display:flex;justify-content:space-between;align-items:flex-start;gap:20px;
 }
-.weather{display:flex;align-items:flex-start;gap:16px;min-width:0}
+.weather{display:flex;align-items:flex-start;gap:clamp(10px,1.55vw,16px);min-width:0}
 .wx-icon{
-  flex:none;width:46px;height:46px;margin-top:-1px;
+  flex:none;width:clamp(30px,4.6vw,48px);height:clamp(30px,4.6vw,48px);margin-top:-1px;
   filter:drop-shadow(0 0 12px rgba(224,164,92,.35));
 }
 .wx-icon svg{display:block;width:100%;height:100%}
 .wline{
-  display:flex;align-items:baseline;gap:14px;
-  font-size:31px;font-weight:400;letter-spacing:.01em;line-height:1.2;white-space:nowrap;
+  display:flex;align-items:baseline;gap:clamp(8px,1.35vw,14px);
+  font-size:clamp(19px,3.05vw,34px);font-weight:500;letter-spacing:.01em;line-height:1.2;white-space:nowrap;
 }
-.wline .place{color:rgba(244,237,226,.82)}
-.wline .temp{color:#eab880;font-weight:600;font-size:34px;letter-spacing:.01em}
-.wline .cond{color:rgba(244,237,226,.82)}
+.wline .place{color:rgba(244,237,226,.86)}
+.wline .temp{color:#eab880;font-weight:600;font-size:1.1em;letter-spacing:.01em}
+.wline .cond{color:rgba(244,237,226,.86)}
 .wsub{
-  margin-top:9px;display:flex;align-items:center;
-  font-size:19px;font-weight:300;letter-spacing:.03em;line-height:1.3;
-  color:rgba(244,237,226,.5);white-space:nowrap;
+  margin-top:clamp(5px,.9vh,9px);display:flex;align-items:center;
+  font-size:clamp(12.5px,1.9vw,20px);font-weight:400;letter-spacing:.03em;line-height:1.3;
+  color:rgba(244,237,226,.56);white-space:nowrap;
 }
-.wsub b{font-weight:500;color:rgba(244,237,226,.8)}
+.wsub b{font-weight:600;color:rgba(244,237,226,.86)}
 .wsub i{font-style:normal;color:rgba(224,164,92,.62);margin:0 9px}
 
 .date{
-  flex:none;display:flex;align-items:baseline;gap:14px;
-  font-size:30px;line-height:1.2;padding:2px 0 4px;white-space:nowrap;
+  flex:none;display:flex;align-items:baseline;gap:clamp(8px,1.35vw,14px);
+  font-size:clamp(19px,2.95vw,33px);line-height:1.2;padding:2px 0 4px;white-space:nowrap;
 }
-.date .d-num{font-weight:500;letter-spacing:.05em;color:rgba(244,237,226,.64);margin-right:-.05em}
+.date .d-num{font-weight:600;letter-spacing:.05em;color:rgba(244,237,226,.72);margin-right:-.05em}
 .date .d-day{font-weight:600;letter-spacing:.05em;color:#e6b174;text-shadow:0 0 16px rgba(224,164,92,.28)}
-.date:active .d-num{color:rgba(244,237,226,.86)}
+.date:active .d-num{color:rgba(244,237,226,.9)}
 
 /* ---------- 중앙: 시계 ---------- */
 .clockwrap{
-  position:absolute;left:0;right:0;top:134px;bottom:116px;
+  flex:1 1 auto;min-height:0;
   display:flex;align-items:center;justify-content:center;
+  padding:clamp(6px,1.5vh,18px) 0;
 }
-.clock{display:flex;align-items:stretch;transform:translateY(-2px);cursor:pointer}
+.clock{
+  display:flex;align-items:stretch;
+  font-size:var(--u);
+  transform:translateY(-.012em);
+  cursor:pointer;
+}
 .hm{
-  font-family:'Inter',sans-serif;font-weight:200;font-size:300px;line-height:.84;
+  font-family:'Inter',sans-serif;font-weight:400;font-size:1em;line-height:.84;
   letter-spacing:-.022em;white-space:nowrap;
   background:linear-gradient(180deg,#fcf4e4 0%,#f3dab0 40%,#e3b274 74%,#cf9956 100%);
   -webkit-background-clip:text;background-clip:text;color:transparent;
-  filter:drop-shadow(0 10px 34px rgba(224,164,92,.16));
-  padding-right:6px;
+  filter:drop-shadow(0 .034em .115em rgba(224,164,92,.16));
+  padding-right:.02em;
 }
 .side{
   display:flex;flex-direction:column;align-items:flex-start;
-  padding-top:18px;padding-bottom:8px;margin-left:18px;
+  padding-top:.062em;padding-bottom:.028em;margin-left:.06em;
 }
 .ampm{
-  font-size:28px;font-weight:600;letter-spacing:.34em;color:#e9b97c;
-  line-height:1;text-shadow:0 0 18px rgba(224,164,92,.35);
+  font-size:.094em;font-weight:600;letter-spacing:.34em;color:#e9b97c;
+  line-height:1;text-shadow:0 0 .64em rgba(224,164,92,.35);
 }
 .sec{
-  margin-top:auto;font-size:50px;font-weight:200;letter-spacing:.01em;
-  color:rgba(244,237,226,.42);line-height:1;
+  margin-top:auto;font-size:.17em;font-weight:400;letter-spacing:.01em;
+  color:rgba(244,237,226,.5);line-height:1;
 }
 
 /* ---------- 하단 바 ---------- */
 .bottom{
-  position:absolute;left:0;right:0;bottom:44px;
+  flex:none;
   display:flex;flex-direction:column;align-items:center;
 }
 .rule{
-  width:660px;height:1px;
+  width:min(660px,64vw);height:1px;
   background:linear-gradient(90deg,rgba(224,164,92,0) 0%,rgba(224,164,92,.22) 12%,rgba(224,164,92,.62) 50%,rgba(224,164,92,.22) 88%,rgba(224,164,92,0) 100%);
 }
 .meta{
-  margin-top:22px;display:flex;align-items:center;gap:15px;
-  font-size:18px;font-weight:300;letter-spacing:.03em;
-  color:rgba(244,237,226,.58);white-space:nowrap;
+  margin-top:clamp(10px,2.8vh,22px);display:flex;align-items:center;gap:clamp(9px,1.5vw,15px);
+  font-size:clamp(12.5px,1.85vw,19px);font-weight:400;letter-spacing:.03em;
+  color:rgba(244,237,226,.64);white-space:nowrap;
 }
-.meta b{font-weight:500;color:rgba(244,237,226,.9)}
-.meta .dot{font-style:normal;color:rgba(224,164,92,.72);font-size:16px}
+.meta b{font-weight:600;color:rgba(244,237,226,.92)}
+.meta .dot{font-style:normal;color:rgba(224,164,92,.72);font-size:.9em}
 .badge{
-  display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 16px 0 12px;
+  display:inline-flex;align-items:center;gap:.55em;height:clamp(28px,4.6vh,36px);padding:0 clamp(11px,1.55vw,16px) 0 clamp(9px,1.2vw,12px);
   border-radius:999px;border:1px solid rgba(224,164,92,.3);
   background:rgba(224,164,92,.075);
-  font-size:14.5px;font-weight:400;letter-spacing:.06em;color:rgba(244,237,226,.76);
+  font-size:clamp(11px,1.42vw,15px);font-weight:500;letter-spacing:.06em;color:rgba(244,237,226,.82);
   transition:background .35s ease,border-color .35s ease,box-shadow .35s ease,color .35s ease;
 }
-.badge svg{display:block;flex:none}
-.badge .st{font-size:12.5px;letter-spacing:.08em;color:rgba(244,237,226,.42);margin-left:1px}
+.badge svg{display:block;flex:none;width:1.06em;height:1.06em}
+.badge .st{font-size:.85em;letter-spacing:.08em;color:rgba(244,237,226,.48);margin-left:1px}
 .badge[aria-pressed="true"]{
   background:rgba(224,164,92,.2);border-color:rgba(224,164,92,.62);color:#f6e3c4;
   box-shadow:0 0 18px rgba(224,164,92,.18);
@@ -166,7 +178,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
 
 /* ---------- 설정 패널 ---------- */
 .panel{
-  position:absolute;top:102px;right:56px;width:372px;z-index:30;
+  position:absolute;top:clamp(56px,13vh,102px);right:var(--pxr);width:min(372px,calc(100vw - 2 * var(--px)));z-index:30;
   border-radius:20px;padding:14px 18px 12px;
   background:linear-gradient(165deg,rgba(28,25,22,.96),rgba(17,16,15,.97));
   border:1px solid rgba(224,164,92,.28);
@@ -634,15 +646,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
     }
   });
 
-  /* ---------- 1024×768 기준 화면을 뷰포트에 꼭 맞춰 확대/축소 ---------- */
-  function fit(){
-    var vw = window.innerWidth || 1024, vh = window.innerHeight || 768;
-    var s = Math.min(vw / 1024, vh / 768) || 1;
-    screenEl.style.transform = 'translate(-50%,-50%) scale(' + s + ')';
-  }
-  window.addEventListener('resize', fit);
-  window.addEventListener('orientationchange', function(){ setTimeout(fit, 150); });
-  fit();
+  /* ---------- 레이아웃은 CSS 100vw × 100dvh 반응형(--u, clamp)이 담당 ---------- */
 })();
 </script>
 </body>
