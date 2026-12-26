@@ -814,8 +814,8 @@ option{background:#14161c; color:#f4ede2}
     state.spinning = true;
     renderNP();
     renderDrawer();
-    // 커버가 비어 있으면(컬렉션 미매칭 + AudD 아트워크 없음) iTunes Search API 폴백
-    if (!cover) requestItunesCover(state.current);
+    // 커버가 비어 있으면(컬렉션 미매칭 + AudD 아트워크 없음) 다단계 폴백( iTunes → Deezer → MusicBrainz/CAA )
+    if (!cover) requestCoverFallback(state.current);
   }
   /* ---------- Shazam 단축어 URL 파라미터 수신 (?artist=…&title=…&album=…&art=…) ---------- */
   function readQueryParams(){
@@ -1012,9 +1012,9 @@ option{background:#14161c; color:#f4ede2}
       el.coverImg.hidden = true;
       el.coverImg.classList.remove('loaded');
       el.coverPh.hidden = false;
-      // 기존 커버 이미지 로드 실패 → iTunes Search API 폴백(곡당 1회, 이미 iTunes 커버면 재시도 안 함)
+      // 커버 이미지 로드 실패 → 아직 안 쓴 다음 소스로 폴백 체이닝(곡당 각 소스 1회, 무한 루프 방지)
       var c = state.current;
-      if (c && c.kind === 'recognized' && c.coverFrom !== 'itunes' && !c.itunesTried) requestItunesCover(c);
+      if (c && c.kind === 'recognized') requestCoverFallback(c);
     };
     el.coverImg.classList.remove('loaded');
     el.coverImg.hidden = true;
@@ -1028,28 +1028,80 @@ option{background:#14161c; color:#f4ede2}
     el.bg.classList.add('on');
   }
 
-  /* ---------- iTunes Search API 앨범아트 폴백 (무료 · 키 불필요) ---------- */
+  /* ---------- 다단계 앨범 커버 폴백 (전부 무료 · API 키 불필요) ----------
+     1순위: 보유 컬렉션 79장 공식 커버(showRecognition 에서 먼저 적용)
+     2순위: iTunes Search API 멀티 국가(US → KR → JP · artist+album → artist+title)
+     3순위: Deezer Public API (JSONP <script> 로더 · CORS 회피)
+     4순위: MusicBrainz + Cover Art Archive (release/recording → front-500)
+     각 단계는 곡당 1회만 시도하고, 이미지 로드 실패(onerror) 시 다음 단계로 넘어간다. */
+  var DEEZER_SEARCH = 'https://api.deezer.com/search';
+  var MUSICBRAINZ_WS = 'https://musicbrainz.org/ws/2/';
+  var COVERART_BASE = 'https://coverartarchive.org/release/';
+  var COVER_STAGES = ['itunes', 'deezer', 'musicbrainz'];
+  var ITUNES_TIMEOUT_MS = 4000;
+  var DEEZER_TIMEOUT_MS = 5000;
+  var MUSICBRAINZ_TIMEOUT_MS = 6000;
+  var jsonpSeq = 0;
+
   function hasHangul(s){ return /[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7A3]/.test(String(s || '')); }
   function itunesArtworkHiRes(u){ return String(u || '').replace(/100x100(bb)?/, '600x600bb'); }
-  function itunesSearchOnce(term, entity, country){
-    var url = ITUNES_SEARCH + '?term=' + encodeURIComponent(term) + '&entity=' + entity + '&limit=3&country=' + country;
-    return fetch(url).then(function(res){
-      if (!res || !res.ok) throw new Error('itunes_http');
-      return res.json();
-    }).then(function(data){
-      var rows = (data && Array.isArray(data.results)) ? data.results : [];
-      for (var i = 0; i < rows.length; i++){
-        if (rows[i] && rows[i].artworkUrl100) return itunesArtworkHiRes(rows[i].artworkUrl100);
+  function normKey(s){
+    s = String(s == null ? '' : s).toLowerCase();
+    try { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) {}
+    return s.replace(/[^a-z0-9\u3131-\u318e\uac00-\ud7a3]+/g, '');
+  }
+  /* 아티스트·곡명·앨범명이 일치하는 결과를 우선(가산점). 표기 차이(한/일/괄호)만 있으면 0점 → 먼저 나온 결과. */
+  function matchScore(artistName, trackName, collectionName, artist, title, album){
+    var ra = normKey(artistName), rt = normKey(trackName), rc = normKey(collectionName);
+    var na = normKey(artist), nt = normKey(title), nal = normKey(album);
+    function hit(x, y){ return !!x && !!y && (x.indexOf(y) >= 0 || y.indexOf(x) >= 0); }
+    var sc = 0;
+    if (hit(ra, na)) sc += 2;
+    if (hit(rt, nt)) sc += 2;
+    if (hit(rc, nt)) sc += 1;
+    if (hit(rc, nal)) sc += 2;
+    if (nt && rt === nt) sc += 1;
+    return sc;
+  }
+  /* fetch + 타임아웃(무응답 요청이 체인을 영원히 붙잡지 않도록) */
+  function fetchJsonTimeout(url, ms){
+    return new Promise(function(resolve, reject){
+      var settled = false;
+      var timer = setTimeout(function(){ if (!settled){ settled = true; reject(new Error('timeout')); } }, ms);
+      function done(ok, val){
+        if (settled) return;
+        settled = true; clearTimeout(timer);
+        if (ok) resolve(val); else reject(val);
       }
-      return '';
+      if (typeof fetch !== 'function'){ done(false, new Error('no_fetch')); return; }
+      var p;
+      try { p = fetch(url); } catch (e) { done(false, e); return; }
+      Promise.resolve(p).then(function(res){
+        if (!res || !res.ok) throw new Error('http');
+        return res.json();
+      }).then(function(data){ done(true, data); }, function(err){ done(false, err); });
     });
   }
-  /* 검색 우선순위: ① artist+album(entity=album, limit=3) → ② artist+title(entity=song, limit=3)
-     ③ country 기본 US, 한글이 섞여 있으면 KR 먼저 → US */
+  function itunesSearchOnce(term, entity, country, artist, title, album){
+    var url = ITUNES_SEARCH + '?term=' + encodeURIComponent(term) + '&entity=' + entity + '&limit=3&country=' + country;
+    return fetchJsonTimeout(url, ITUNES_TIMEOUT_MS).then(function(data){
+      var rows = (data && Array.isArray(data.results)) ? data.results : [];
+      var best = null, bestScore = -1;
+      for (var i = 0; i < rows.length; i++){
+        var row = rows[i];
+        if (!row || !row.artworkUrl100) continue;
+        var sc = matchScore(row.artistName, row.trackName, row.collectionName, artist, title, album);
+        if (sc > bestScore){ bestScore = sc; best = row; }
+      }
+      return best ? itunesArtworkHiRes(best.artworkUrl100) : '';
+    });
+  }
+  /* iTunes: 국가 US → KR → JP × (artist+album entity=album → artist+title entity=song)
+     한글이 섞여 있으면 KR → US → JP. 결과가 나오는 즉시 중단. */
   function fetchItunesArtwork(artist, album, title){
     var a = String(artist || '').trim(), al = String(album || '').trim(), t = String(title || '').trim();
     if (!a && !t) return Promise.resolve('');
-    var countries = hasHangul(a + ' ' + al + ' ' + t) ? ['KR', 'US'] : ['US'];
+    var countries = hasHangul(a + ' ' + al + ' ' + t) ? ['KR', 'US', 'JP'] : ['US', 'KR', 'JP'];
     var steps = [];
     for (var i = 0; i < countries.length; i++){
       if (al) steps.push({ term: (a + ' ' + al).trim(), entity: 'album', country: countries[i] });
@@ -1059,26 +1111,160 @@ option{background:#14161c; color:#f4ede2}
     function next(){
       if (idx >= steps.length) return Promise.resolve('');
       var s = steps[idx++];
-      return itunesSearchOnce(s.term, s.entity, s.country).catch(function(){ return ''; }).then(function(u){
+      return itunesSearchOnce(s.term, s.entity, s.country, a, t, al).catch(function(){ return ''; }).then(function(u){
         return u || next();
       });
     }
     return next();
   }
-  function requestItunesCover(c){
+  /* Deezer JSONP 로더: <script src="…&output=jsonp&callback=…"> — CORS 헤더가 없어 fetch 대신 JSONP 사용.
+     타임아웃(5초)·onerror 시에도 script 노드와 window 콜백을 반드시 정리한다. */
+  function jsonpLoad(baseUrl, timeoutMs, onDone){
+    var doc = (typeof document !== 'undefined') ? document : null;
+    if (!doc || !doc.createElement || !doc.head){ onDone(null); return; }
+    var cbName = '__npJsonpCb' + (++jsonpSeq);
+    var script = doc.createElement('script');
+    var finished = false;
+    var timer = null;
+    function cleanup(){
+      if (timer){ clearTimeout(timer); timer = null; }
+      try { delete window[cbName]; } catch (e) { try { window[cbName] = undefined; } catch (e2) {} }
+      script.onload = null; script.onerror = null;
+      if (script.parentNode) script.parentNode.removeChild(script);
+    }
+    function finish(data){
+      if (finished) return;
+      finished = true;
+      cleanup();
+      onDone(data);
+    }
+    window[cbName] = function(data){ finish(data); };
+    script.async = true;
+    script.onerror = function(){ finish(null); };
+    timer = setTimeout(function(){ finish(null); }, timeoutMs || DEEZER_TIMEOUT_MS);
+    script.src = baseUrl + '&callback=' + encodeURIComponent(cbName);
+    (doc.head || doc.documentElement).appendChild(script);
+  }
+  function deezerPickCover(data, artist, title){
+    var rows = (data && Array.isArray(data.data)) ? data.data : [];
+    var best = '', bestScore = -1;
+    for (var i = 0; i < rows.length; i++){
+      var r = rows[i] || {};
+      var alb = r.album || {};
+      var url = alb.cover_xl || alb.cover_big || alb.cover_medium || '';
+      if (!url) continue;
+      var sc = matchScore(r.artist && r.artist.name, r.title, alb.title, artist, title, '');
+      if (sc > bestScore){ bestScore = sc; best = url; }
+    }
+    return best;
+  }
+  function fetchDeezerCover(artist, album, title){
+    var a = String(artist || '').trim(), t = String(title || '').trim(), al = String(album || '').trim();
+    if (!a && !t) return Promise.resolve('');
+    var term = (a + ' ' + (t || al)).trim();
+    var url = DEEZER_SEARCH + '?q=' + encodeURIComponent(term) + '&limit=5&output=jsonp';
+    return new Promise(function(resolve){
+      try {
+        jsonpLoad(url, DEEZER_TIMEOUT_MS, function(data){
+          resolve(deezerPickCover(data, a, t));
+        });
+      } catch (e) { resolve(''); }
+    });
+  }
+  /* MusicBrainz + Cover Art Archive: release 쿼리 → 없으면 recording 쿼리로 release id 후보를 찾고,
+     coverartarchive.org/release/{mbid}/front-500 이 실제로 있는지(미리 HEAD 확인) 첫 후보 주소를 돌려준다. (6초 타임아웃) */
+  function mbQuote(s){ return '"' + String(s || '').replace(/["\\]/g, ' ').trim() + '"'; }
+  function mbAddIds(out, seen, id){
+    if (id && !seen[id]){ seen[id] = 1; out.push(id); }
+  }
+  function mbReleaseIds(data){
+    var out = [], seen = {}, rs = data && data.releases;
+    if (Array.isArray(rs)){
+      for (var i = 0; i < rs.length; i++) if (rs[i]) mbAddIds(out, seen, rs[i].id);
+    }
+    return out;
+  }
+  function mbRecordingReleaseIds(data){
+    var out = [], seen = {}, recs = data && data.recordings;
+    if (Array.isArray(recs)){
+      for (var i = 0; i < recs.length; i++){
+        var rels = recs[i] && recs[i].releases;
+        if (Array.isArray(rels)) for (var j = 0; j < rels.length; j++){ if (rels[j]) mbAddIds(out, seen, rels[j].id); }
+      }
+    }
+    return out;
+  }
+  /* CAA front-500 이 실제 이미지인지 HEAD 로 먼저 확인(404 후보 건너뛰기). 확인 자체가 불가능하면 일단 시도. */
+  function probeCoverUrl(url, ms){
+    return new Promise(function(resolve){
+      if (typeof fetch !== 'function'){ resolve(true); return; }
+      var settled = false;
+      var timer = setTimeout(function(){ if (!settled){ settled = true; resolve(true); } }, ms);
+      function done(v){ if (!settled){ settled = true; clearTimeout(timer); resolve(v); } }
+      var p;
+      try { p = fetch(url, { method: 'HEAD' }); } catch (e) { done(true); return; }
+      Promise.resolve(p).then(function(res){ done(!!(res && res.ok)); }, function(){ done(true); });
+    });
+  }
+  function fetchMusicBrainzCover(artist, album, title){
+    var a = String(artist || '').trim(), t = String(title || '').trim(), al = String(album || '').trim();
+    if (!a && !t) return Promise.resolve('');
+    var relTerm = al || t;
+    if (!relTerm) return Promise.resolve('');
+    var releaseUrl = MUSICBRAINZ_WS + 'release/?query=' + encodeURIComponent('artist:' + mbQuote(a) + ' AND release:' + mbQuote(relTerm)) + '&fmt=json&limit=3';
+    var recUrl = MUSICBRAINZ_WS + 'recording/?query=' + encodeURIComponent('artist:' + mbQuote(a) + ' AND recording:' + mbQuote(t)) + '&fmt=json&limit=3';
+    function wait(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+    function tryCandidates(ids, k){
+      if (k >= ids.length || k >= 5) return Promise.resolve('');
+      var url = COVERART_BASE + encodeURIComponent(ids[k]) + '/front-500';
+      return probeCoverUrl(url, MUSICBRAINZ_TIMEOUT_MS).then(function(ok){
+        return ok ? url : tryCandidates(ids, k + 1);
+      });
+    }
+    return fetchJsonTimeout(releaseUrl, MUSICBRAINZ_TIMEOUT_MS).then(mbReleaseIds, function(){ return []; }).then(function(ids){
+      if (ids.length) return ids;
+      if (!t) return [];
+      // MusicBrainz 는 초당 1회 권장 → recording 쿼리 전에 잠깐 쉰다
+      return wait(800).then(function(){
+        return fetchJsonTimeout(recUrl, MUSICBRAINZ_TIMEOUT_MS);
+      }).then(mbRecordingReleaseIds, function(){ return []; });
+    }).then(function(ids){
+      return ids.length ? tryCandidates(ids, 0) : '';
+    });
+  }
+  function coverRequestCurrent(c, reqId){
+    return !!c && c.reqId === reqId && state.reqId === reqId && state.current === c;
+  }
+  /* 다단계 폴백 실행: 아직 시도하지 않은 첫 단계부터 순서대로. 곡이 바뀌면 늦은 응답은 버린다. */
+  function requestCoverFallback(c){
     c = c || state.current;
-    if (!c || c.kind !== 'recognized' || c.itunesTried) return;
-    c.itunesTried = true;
+    if (!c || c.kind !== 'recognized') return Promise.resolve('');
+    if (!c.coverTried) c.coverTried = {};
     var reqId = c.reqId;
-    fetchItunesArtwork(c.artist, c.album, c.title).then(function(url){
-      // 늦게 도착한 이전 곡 응답이 현재 곡 커버를 덮어쓰지 않도록 reqId 가드
-      if (reqId !== state.reqId) return;
-      if (state.current !== c) return;
-      if (!url) return;
-      c.cover = url;
-      c.coverFrom = 'itunes';
-      setCover(url, c.title || '');
-    }).catch(function(){});
+    function run(i){
+      if (!coverRequestCurrent(c, reqId)) return Promise.resolve('');
+      for (; i < COVER_STAGES.length; i++){
+        var stage = COVER_STAGES[i];
+        if (c.coverTried[stage]) continue;
+        c.coverTried[stage] = true;   // 곡당 각 소스 1회 제한(무한 루프 방지)
+        var p;
+        if (stage === 'itunes') p = fetchItunesArtwork(c.artist, c.album, c.title);
+        else if (stage === 'deezer') p = fetchDeezerCover(c.artist, c.album, c.title);
+        else p = fetchMusicBrainzCover(c.artist, c.album, c.title);
+        return Promise.resolve(p).catch(function(){ return ''; }).then(function(url){
+          if (!coverRequestCurrent(c, reqId)) return '';   // 곡이 바뀐 뒤 늦게 온 응답 → 무시
+          if (url){
+            c.cover = url;
+            c.coverFrom = stage;
+            setCover(url, c.title || '');
+            return url;
+          }
+          return run(i + 1);
+        });
+      }
+      return Promise.resolve('');
+    }
+    return run(0);
   }
   function renderNP(){
     var c = state.current;

@@ -8,7 +8,7 @@
 2. **열기** — GitHub Pages 주소 **https://popcon623-dev.github.io/now-playing/** 를 사파리로 엽니다.
 3. **아이패드 사파리에서 홈 화면에 추가** — 공유 버튼(⬆️) → 홈 화면에 추가 → 홈 화면에 바이닐 아이콘으로 자리 잡습니다. 홈 화면 아이콘으로 실행한 뒤 오른쪽 위 ⚙ 설정에 AudD 토큰을 붙여넣고 저장 → **자동 인식 시작**을 누르면 주기적으로 귀를 기울입니다.
 
-> 마이크는 `https://` 주소(또는 localhost)에서만 열립니다. 토큰·간격·LP RPM·원격 방 코드 설정은 그 기기의 `localStorage`에만 저장되고, 인식할 때는 8초 오디오 클립과 토큰만 `api.audd.io`로 전송합니다. 앨범 커버가 없을 때는 가수·앨범명으로 무료 **iTunes Search API**에서 600×600 커버만 찾아옵니다. 원격 수신을 켜면 `ntfy.sh`에서 같은 방 코드의 곡 정보만 받아옵니다.
+> 마이크는 `https://` 주소(또는 localhost)에서만 열립니다. 토큰·간격·LP RPM·원격 방 코드 설정은 그 기기의 `localStorage`에만 저장되고, 인식할 때는 8초 오디오 클립과 토큰만 `api.audd.io`로 전송합니다. 앨범 커버가 없을 때는 아래 **다단계 커버 검색**(무료·키 불필요: iTunes → Deezer → MusicBrainz/Cover Art Archive)으로 가수·앨범명만 보내 커버만 찾아옵니다. 원격 수신을 켜면 `ntfy.sh`에서 같은 방 코드의 곡 정보만 받아옵니다.
 >
 > ⚙ 설정의 **LP 실제 속도 (RPM)** 에 아이폰 RPM 앱 측정값(30~36)을 넣으면, 녹음 클립을 기기 안에서 `33.33 / rpm` 속도로 리샘플링(모노 16-bit WAV)해 전송합니다. AudD 호출 횟수는 늘지 않습니다. 기본값 `33.33`이면 보정 없이 `.m4a` 그대로 전송합니다.
 
@@ -22,8 +22,19 @@ https://popcon623-dev.github.io/now-playing/?artist=Adele&title=Someone+Like+You
 
 - `artist`, `title` — 하나만 있어도 동작합니다. `+`는 공백, 한글은 URL 인코딩 그대로 처리됩니다.
 - `album` (선택) — 컬렉션 매칭 정확도를 높입니다.
-- `art` (선택) — 앨범 커버 이미지 URL. 없으면 79장 컬렉션 우선 매칭 → 미매칭 시 iTunes Search API 600×600 폴백.
+- `art` (선택) — 앨범 커버 이미지 URL. 없으면 79장 컬렉션 우선 매칭 → 미매칭 시 다단계 커버 검색 폴백.
 - 컬렉션 매칭 시 상태바에 `보유 음반 · Shazam`, 일반 인식이면 `Shazam으로 찾음`으로 표시됩니다.
+
+## 다단계 앨범 커버 검색 (무료 · API 키 불필요)
+
+컬렉션 79장과 매칭되지 않아 커버가 비어 있거나, 받아온 커버 이미지가 로드되지 않으면(`onerror`) 아래 순서로 자동으로 다음 소스를 찾아갑니다. 모든 단계는 API 키·가입 없이 무료이며, **곡당 각 소스는 1회만** 시도합니다.
+
+1. **보유 컬렉션 79장** — `matcher.js` 매칭 결과의 공식 커버(최우선).
+2. **iTunes Search API 멀티 국가** — `US → KR → JP` 순서(한글이 섞이면 `KR → US → JP`), 국가마다 `artist+album(entity=album)` → `artist+title(entity=song)`, `limit=3`. 응답의 `artworkUrl100`은 `600x600bb`로 업그레이드해 씁니다. 아티스트·곡명이 일치하는 결과를 우선하고, 결과가 나오면 즉시 표시하고 멈춥니다(요청당 4초 타임아웃).
+3. **Deezer Public API (JSONP)** — CORS 헤더가 없어 `https://api.deezer.com/search?q=…&limit=5&output=jsonp&callback=…` 를 `<script>` 태그로 불러옵니다(5초 타임아웃, 응답·실패 시 script 노드와 콜백을 정리). 앨범 커버는 `cover_xl`(1000×1000) → `cover_big`(500×500) 순으로 씁니다.
+4. **MusicBrainz + Cover Art Archive** — `musicbrainz.org/ws/2/release` 쿼리(없으면 `recording` 쿼리)로 release id 후보를 찾아, 그중 `coverartarchive.org/release/{mbid}/front-500` 이 실제로 있는 후보를 골라 씁니다(6초 타임아웃, 후보가 404면 다음 후보).
+
+곡이 바뀐 뒤 늦게 도착한 응답은 요청 토큰(`reqId`)과 현재 곡 일치 검사로 무시하므로, 이전 곡의 커버가 새 화면을 덮어쓰지 않습니다.
 
 ## 원격 수신 (ntfy.sh — iPhone → 아이패드 실시간 전환)
 
@@ -41,7 +52,7 @@ Adele || Someone Like You
 Adele - Someone Like You
 ```
 
-- 받은 곡은 즉시 79장 컬렉션과 먼저 매칭되고, 없으면 일반 인식 + iTunes 600×600 커버 폴백으로 표시됩니다. 상태바에는 컬렉션 매칭 시 `보유 음반 · 원격`, 일반 인식이면 `원격으로 수신`으로 표시됩니다.
+- 받은 곡은 즉시 79장 컬렉션과 먼저 매칭되고, 없으면 일반 인식 + 다단계 커버 검색 폴백으로 표시됩니다. 상태바에는 컬렉션 매칭 시 `보유 음반 · 원격`, 일반 인식이면 `원격으로 수신`으로 표시됩니다.
 - 앨범 커버 주소(`art`)는 JSON 형식에서만 쓸 수 있습니다.
 - 페이지는 `https://ntfy.sh/<방 코드>/sse`를 `EventSource`로 구독하며, `keepalive`·`open` 이벤트와 빈/잘못된 메시지는 무시합니다. 방 코드를 바꾸거나 비우면 기존 연결은 바로 닫힙니다.
 
