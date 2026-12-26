@@ -1,0 +1,18 @@
+{
+  "name": "탁상시계 — 서울 송파구",
+  "short_name": "탁상시계",
+  "description": "다크 + 웜골드 탁상시계 — 큰 시간 숫자, 날짜, 날씨·미세먼지, 야간 디밍",
+  "lang": "ko",
+  "start_url": "./clock.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "fullscreen"],
+  "orientation": "any",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    { "src": "icons/clock-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/clock-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/clock-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

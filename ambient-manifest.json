@@ -1,0 +1,18 @@
+{
+  "name": "오디오룸 스크린세이버 — VU 미터 · 진공관 · 비 창문",
+  "short_name": "오디오룸",
+  "description": "아날로그 VU 미터 · 진공관 불빛 · 조용한 비 창문 — 오디오룸 앰비언트 스크린세이버",
+  "lang": "ko",
+  "start_url": "./ambient.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "fullscreen"],
+  "orientation": "any",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    { "src": "icons/ambient-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/ambient-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/ambient-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

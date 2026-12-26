@@ -2,7 +2,6 @@
   "name": "Now Playing — 내 음반 컬렉션",
   "short_name": "Now Playing",
   "description": "마이크로 듣는 음악을 자동 인식해 소장 음반 79장과 먼저 매칭하는 다크 하이파이 Now Playing 화면",
-  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "landscape",

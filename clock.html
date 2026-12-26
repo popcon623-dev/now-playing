@@ -8,9 +8,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="탁상시계">
-<meta name="theme-color" content="#0d0e12">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="clock-manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/clock-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/clock-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600&family=Noto+Sans+KR:wght@300;400;500;600&display=swap">
@@ -20,7 +21,7 @@
    100vw × 100dvh 풀-뷰포트(레터박스 0) · 외부 API 키 0개 (Open-Meteo 무료)
    ============================================================ */
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;background:#0d0d10;overflow:hidden}
+html,body{width:100%;height:100%;height:100dvh;background:#000;overflow:hidden;overscroll-behavior:none}
 body{
   font-family:'Inter','Noto Sans KR',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo',sans-serif;
   -webkit-font-smoothing:antialiased;
@@ -162,6 +163,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
   transition:background .35s ease,border-color .35s ease,box-shadow .35s ease,color .35s ease;
 }
 .badge svg{display:block;flex:none;width:1.06em;height:1.06em}
+.badge[hidden]{display:none !important}
+.badge:active{transform:scale(.97)}
 .badge .st{font-size:.85em;letter-spacing:.08em;color:rgba(244,237,226,.48);margin-left:1px}
 .badge[aria-pressed="true"]{
   background:rgba(224,164,92,.2);border-color:rgba(224,164,92,.62);color:#f6e3c4;
@@ -261,6 +264,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#e0a45c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="moon-path" d="M20.5 14.4A8.7 8.7 0 0 1 9.6 3.5a8.7 8.7 0 1 0 10.9 10.9Z"/></svg>
           <span>야간 디밍</span>
           <span class="st" id="dimState">· 자동</span>
+        </button>
+        <button class="badge" id="fsBtn" type="button" aria-pressed="false" aria-label="전체화면으로 열기 (주소창 숨김)" hidden>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#e0a45c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 9.2V4.2h5M19.8 9.2V4.2h-5M4.2 14.8v5h5M19.8 14.8v5h-5"/></svg>
+          <span id="fsLabel">전체화면</span>
         </button>
       </div>
     </footer>
@@ -473,6 +480,44 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
     tick();
   });
   renderPanel();
+
+  /* ---------- 전체화면 토글 (홈 화면 앱에서는 이미 전체화면) ---------- */
+  var fsBtn = $('fsBtn');
+  var fsLabel = $('fsLabel');
+  var fsStandalone = (window.navigator.standalone === true)
+    || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+    || (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches);
+  function fsEl(){ return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function syncFsUI(){
+    if (!fsBtn) return;
+    if (fsStandalone){ fsBtn.hidden = true; return; }
+    var on = !!fsEl();
+    fsBtn.hidden = false;
+    fsBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    fsBtn.setAttribute('aria-label', on ? '전체화면 종료' : '전체화면으로 열기 (주소창 숨김)');
+    if (fsLabel) fsLabel.textContent = on ? '전체화면 종료' : '전체화면';
+  }
+  if (fsBtn){
+    fsBtn.addEventListener('click', function(e){
+      e.stopPropagation();
+      if (fsEl()){
+        var ex = document.exitFullscreen || document.webkitExitFullscreen;
+        if (ex){ try { ex.call(document); } catch (err) {} }
+        return;
+      }
+      var rootEl = document.documentElement;
+      var req = rootEl.requestFullscreen || rootEl.webkitRequestFullscreen;
+      if (!req) return;
+      try {
+        var pr = req.call(rootEl);
+        if (pr && pr.then) pr.then(syncFsUI).catch(function(){ setTimeout(syncFsUI, 150); });
+        else setTimeout(syncFsUI, 150);
+      } catch (err) {}
+    });
+    document.addEventListener('fullscreenchange', syncFsUI);
+    document.addEventListener('webkitfullscreenchange', syncFsUI);
+    syncFsUI();
+  }
 
   /* ---------- 날씨 아이콘 (WMO 코드) ---------- */
   var ICONS = {

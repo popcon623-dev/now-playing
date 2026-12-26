@@ -69,8 +69,14 @@ Adele - Someone Like You
 ## 폴더 구성
 
 - `index.html` — 다크 하이파이 UI · 자동 인식 엔진 · 설정 패널 · 전체화면 Now Playing
+- `clock.html` — 다크 + 웜골드 탁상시계 (큰 시간 숫자 · 날씨/미세먼지 · 야간 디밍 · 잔상 방지)
+- `ambient.html` — 오디오룸 스크린세이버 3종 (아날로그 VU 미터 · 진공관 불빛 · 조용한 비 창문 · 시계 오버레이 · 마이크 반응)
 - `matcher.js` — 보유 컬렉션 79장 우선 매칭 엔진 (아티스트 별칭·앨범명·트랙리스트 유사도)
 - `collection-79.js` — 79건 메타데이터(`window.USER_COLLECTION`)
 - `covers/` — 79장 커버 이미지 (360×360 JPEG, `covers/<id>.jpg`)
-- `icons/` — 홈 화면 아이콘 (`apple-touch-icon.png` 180, `icon-192.png`, `icon-512.png`)
-- `manifest.json` — PWA 설정 (standalone · landscape · 다크 테마)
+- `icons/` — 홈 화면 아이콘 (`apple-touch-icon.png` 180, `icon-192.png`, `icon-512.png` + 탁상시계용 `clock-*`, 스크린세이버용 `ambient-*`)
+- `manifest.json` · `clock-manifest.json` · `ambient-manifest.json` — 페이지별 PWA 설정 (모두 `display: standalone`, 다크 테마)
+
+## 전체화면 · 홈 화면 앱
+
+세 페이지 모두 `viewport-fit=cover` + `apple-mobile-web-app-capable` + `black-translucent` 상태바 + `100vw × 100dvh` 로 화면을 가득 채웁니다. 사파리에서 **공유 → 홈 화면에 추가** 로 저장하면 주소창 없이 전체화면 앱처럼 열립니다. 일반 사파리/데스크톱에서 열었을 때는 상단(Now Playing)이나 하단(탁상시계·스크린세이버)의 **전체화면** 버튼으로 주소창을 숨길 수 있습니다.
