@@ -275,7 +275,75 @@ option{background:#14161c; color:#f4ede2}
   .sub{font-size:15px}
   .memo{font-size:13.5px; max-height:calc(1.62em * 4)}
   .status-text{max-width:min(34vw, 520px)}
+  .eq{height:clamp(58px, 12vh, 104px); margin:0}
+  .eq-bars{padding:6px 4px 2px}
 }
+
+/* ---------- 실시간 소리 반응 이퀄라이저 (가수 위 · 곡명 아래 사이) ---------- */
+.eq{
+  position:relative; flex:none; width:100%;
+  height:clamp(44px, 8vh, 64px); margin:2px 0;
+  display:flex; align-items:stretch;
+  border-radius:12px; cursor:pointer;
+  -webkit-user-select:none; user-select:none;
+  touch-action:manipulation;
+}
+.eq::before{
+  content:""; position:absolute; left:4%; right:4%; bottom:-4px; height:78%; pointer-events:none;
+  background:radial-gradient(62% 100% at 50% 100%, rgba(224,164,92,.20), rgba(224,164,92,0) 72%);
+  filter:blur(7px); opacity:.7; transition:opacity .4s ease;
+}
+.eq[data-state="on"]::before{opacity:1}
+.eq::after{
+  content:""; position:absolute; left:3%; right:3%; bottom:0; height:1px; pointer-events:none;
+  background:linear-gradient(90deg, rgba(224,164,92,0), rgba(224,164,92,.42) 22%, rgba(255,229,186,.62) 50%, rgba(224,164,92,.42) 78%, rgba(224,164,92,0));
+  opacity:.55; transition:opacity .4s ease;
+}
+.eq-bars{
+  position:relative; flex:1; min-width:0; height:100%;
+  display:flex; align-items:flex-end; gap:clamp(2px, .5vw, 5px);
+  padding:4px 6px 2px;
+  -webkit-box-reflect:below 2px linear-gradient(transparent 58%, rgba(255,255,255,.14));
+}
+.eq-bar{
+  flex:1 1 0; min-width:2px; height:100%; border-radius:999px;
+  transform-origin:50% 100%; transform:scaleY(.08);
+  background:linear-gradient(180deg, #fff2d9 0%, #f4cb8c 28%, #e0a45c 60%, #9a652f 100%);
+  box-shadow:0 0 6px rgba(224,164,92,.25);
+  opacity:.42;
+  animation:eqBreathe 3.2s ease-in-out infinite;
+  animation-delay:calc(var(--i, 0) * -0.13s);
+  transition:opacity .35s ease;
+  will-change:transform;
+}
+.eq[data-state="on"] .eq-bar{
+  animation:none; opacity:.96;
+  box-shadow:0 0 8px rgba(224,164,92,.42), 0 0 2px rgba(255,236,204,.55);
+}
+@keyframes eqBreathe{
+  0%, 100%{transform:scaleY(.07)}
+  50%{transform:scaleY(.17)}
+}
+.eq-chip{
+  position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+  display:inline-flex; align-items:center; gap:6px;
+  min-height:26px; padding:3px 11px 3px 9px; border-radius:999px;
+  background:rgba(15,16,21,.72); border:1px solid var(--line);
+  -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+  font-size:11.5px; font-weight:700; letter-spacing:.01em; color:rgba(244,237,226,.8);
+  white-space:nowrap; pointer-events:none;
+  transition:opacity .3s ease, transform .3s ease;
+}
+.eq-chip svg{width:13px; height:13px; display:block; opacity:.85}
+.eq[data-state="on"] .eq-chip{opacity:0; transform:translate(-50%,-30%)}
+.eq-mic{
+  position:absolute; right:8px; top:-2px;
+  display:inline-flex; align-items:center; gap:4px;
+  font-size:9.5px; font-weight:800; letter-spacing:.14em; color:rgba(246,211,162,.82);
+  pointer-events:none; opacity:0; transition:opacity .3s ease;
+}
+.eq-mic i{width:5px; height:5px; border-radius:50%; background:var(--amber); box-shadow:0 0 6px var(--amber); animation:pulse 1.6s ease-in-out infinite}
+.eq[data-state="on"] .eq-mic{opacity:.85}
 
 /* ---------- 컬렉션 드로어 ---------- */
 .scrim{
@@ -443,6 +511,14 @@ option{background:#14161c; color:#f4ede2}
         <div class="badges" id="badges"></div>
         <p class="artist" id="artist"></p>
       </div>
+      <div class="eq" id="eq" role="button" tabindex="0" aria-pressed="false" aria-label="소리 반응 이퀄라이저 · 탭하여 켜기" data-state="off">
+        <div class="eq-bars" id="eqBars" aria-hidden="true"></div>
+        <span class="eq-chip" id="eqChip" aria-hidden="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span id="eqChipText">탭하여 반응 켜기</span>
+        </span>
+        <span class="eq-mic" id="eqMic" aria-hidden="true"><i></i>MIC</span>
+      </div>
       <div class="info-bottom">
         <h1 class="title" id="title"></h1>
         <p class="sub" id="sub"></p>
@@ -566,7 +642,7 @@ option{background:#14161c; color:#f4ede2}
      · Shazam 단축어 URL(?artist=…&title=…&album=…&art=…)로 바로 표시
      · 설정(토큰·간격·Wake Lock)은 이 기기 localStorage에만 저장
      ============================================================ */
-  var STORAGE = { token: 'np:token', interval: 'np:interval', wake: 'np:wake', rpm: 'np:rpm', room: 'np:room' };
+  var STORAGE = { token: 'np:token', interval: 'np:interval', wake: 'np:wake', rpm: 'np:rpm', room: 'np:room', eq: 'np:eq' };
   var COLLECTION = Array.isArray(window.USER_COLLECTION) ? window.USER_COLLECTION.slice() : [];
   var Matcher = window.NowPlayingMatcher;
   var matcher = (Matcher && COLLECTION.length) ? Matcher.createMatcher(COLLECTION) : null;
@@ -578,6 +654,11 @@ option{background:#14161c; color:#f4ede2}
   var NTFY_SSE_BASE = 'https://ntfy.sh/';
   var ROOM_RE = /^[a-zA-Z0-9_-]{4,64}$/;
   var REMOTE_RETRY_MS = 5000;
+  var EQ_BARS = 28;
+  var EQ_F_LO = 40, EQ_F_HI = 14000;   // 저음~고음 로그 스케일 대역 (Hz)
+  var EQ_NOISE_FLOOR = 42;             // 무음·바닥 잡음 컷 (0~255)
+  var EQ_GAIN = 1.5;                   // 일반 방 볼륨에서도 잘 움직이도록 하는 감도
+  var EQ_MIN_H = 0.08;
   var PLAY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13l11-6.5z"/></svg>';
   var PAUSE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="5" width="3.6" height="14" rx="1" fill="currentColor"/><rect x="13.4" y="5" width="3.6" height="14" rx="1" fill="currentColor"/></svg>';
 
@@ -595,6 +676,7 @@ option{background:#14161c; color:#f4ede2}
     tokenInput: $('tokenInput'), setInterval: $('setInterval'), wakeToggle: $('wakeToggle'), wakeHint: $('wakeHint'),
     rpmInput: $('rpmInput'), rpmHint: $('rpmHint'), roomInput: $('roomInput'),
     remoteStatus: $('remoteStatus'), remoteDot: $('remoteDot'), remoteText: $('remoteText'),
+    eq: $('eq'), eqBars: $('eqBars'), eqChip: $('eqChip'), eqChipText: $('eqChipText'), eqMic: $('eqMic'),
     toast: $('toast')
   };
 
@@ -604,10 +686,11 @@ option{background:#14161c; color:#f4ede2}
     statusKind: 'idle', statusMsg: '준비됨', statusHoldUntil: 0,
     view: 'idle', current: null, filter: 'all', query: '',
     shuffle: false, spinning: true, list: [], index: -1,
-    micStream: null, audioCtx: null, analyser: null, levelData: null, levelRaf: 0, level: 0, levelEverPositive: false,
+    micStream: null, micPending: null, audioCtx: null, analyser: null, levelData: null, levelRaf: 0, level: 0, levelEverPositive: false,
     wakeSentinel: null, coverToken: 0, toastTimer: null,
     rpm: RPM_DEFAULT, reqId: 0,
-    room: '', remoteEs: null, remoteRoom: '', remoteState: 'off', remoteRetryTimer: null
+    room: '', remoteEs: null, remoteRoom: '', remoteState: 'off', remoteRetryTimer: null,
+    eq: { wanted: true, live: false, starting: null, gestureTried: false, needGesture: false, raf: 0, bars: [], disp: null, peak: null, target: null, freq: null }
   };
 
   function safeStorageGet(k){ try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -624,6 +707,8 @@ option{background:#14161c; color:#f4ede2}
     var rpm = parseFloat(safeStorageGet(STORAGE.rpm));
     state.rpm = validRpm(rpm) ? (Math.round(rpm * 100) / 100) : RPM_DEFAULT;
     state.room = normalizeRoom(safeStorageGet(STORAGE.room));
+    // 이퀄라이저: 명시적으로 꺼 둔 기록('off')이 없는 한 기본값 ON (로드 즉시 마이크 연결 시도)
+    state.eq.wanted = safeStorageGet(STORAGE.eq) !== 'off';
   }
   function syncSettingsUI(){
     el.intervalSel.value = String(state.interval);
@@ -1230,10 +1315,186 @@ option{background:#14161c; color:#f4ede2}
     if (state.wake && !state.wakeSentinel) requestWake();
     if (state.autoOn && !state.listening && !state.autoTimer) scheduleNext(1);
     if (state.room && (!state.remoteEs || state.remoteEs.readyState === 2)) connectRemote(state.room);
+    if (state.eq.live && state.audioCtx && state.audioCtx.state === 'suspended') primeAudio();
   });
   document.addEventListener('pointerdown', function(){
     if (state.wake && !state.wakeSentinel) requestWake();
+    eqOnGesture();   // 자동 시작이 정책에 막혔을 때 첫 터치에서 이퀄라이저 마이크를 깨운다
   }, { passive: true });
+
+  /* ---------- 실시간 소리 반응 이퀄라이저 (Web Audio AnalyserNode · 100% 로컬, 외부 API 호출 0회) ---------- */
+  function eqBuildBars(){
+    if (!el.eqBars) return;
+    var frag = document.createDocumentFragment();
+    state.eq.bars = [];
+    for (var i = 0; i < EQ_BARS; i++){
+      var b = document.createElement('span');
+      b.className = 'eq-bar';
+      b.style.setProperty('--i', String(i));
+      frag.appendChild(b);
+      state.eq.bars.push(b);
+    }
+    el.eqBars.innerHTML = '';
+    el.eqBars.appendChild(frag);
+    state.eq.disp = new Float32Array(EQ_BARS);
+    state.eq.peak = new Float32Array(EQ_BARS);
+    state.eq.target = new Float32Array(EQ_BARS);
+  }
+  function updateEqUI(){
+    var live = !!state.eq.live;
+    el.eq.dataset.state = live ? 'on' : (state.eq.wanted ? 'wait' : 'off');
+    el.eq.setAttribute('aria-pressed', live ? 'true' : 'false');
+    el.eq.setAttribute('aria-label', live ? '소리 반응 이퀄라이저 · 탭하여 끄기' : '소리 반응 이퀄라이저 · 탭하여 켜기');
+    el.eq.setAttribute('aria-busy', (state.eq.starting && !live) ? 'true' : 'false');
+  }
+  function eqResetBars(){
+    var bars = state.eq.bars || [];
+    for (var i = 0; i < bars.length; i++){ bars[i].style.transform = ''; }
+    if (state.eq.disp) state.eq.disp.fill(0);
+    if (state.eq.peak) state.eq.peak.fill(0);
+    if (state.eq.target) state.eq.target.fill(0);
+  }
+  function eqGoLive(){
+    if (!state.eq.wanted || !state.analyser) return;
+    state.eq.live = true;
+    state.eq.needGesture = false;
+    if (!state.eq.raf) state.eq.raf = requestAnimationFrame(eqTick);
+    updateEqUI();
+  }
+  function eqStop(){
+    state.eq.live = false;
+    if (state.eq.raf){ cancelAnimationFrame(state.eq.raf); state.eq.raf = 0; }
+    eqResetBars();
+    updateEqUI();
+  }
+  function eqResumeCtx(ctx){
+    return new Promise(function(resolve){
+      var done = false;
+      function fin(ok){ if (done) return; done = true; resolve(!!ok); }
+      try {
+        if (!ctx || ctx.state !== 'suspended' || !ctx.resume){ fin(true); return; }
+        var r = ctx.resume();
+        if (r && typeof r.then === 'function'){
+          r.then(function(){ fin(ctx.state !== 'suspended'); }, function(){ fin(false); });
+        } else fin(ctx.state !== 'suspended');
+      } catch (e) { fin(false); }
+      setTimeout(function(){ fin(ctx && ctx.state !== 'suspended'); }, 900);
+    });
+  }
+  function eqTryGoLive(){
+    var ctx = state.audioCtx;
+    if (!ctx || ctx.state !== 'suspended'){ eqGoLive(); return; }
+    state.eq.live = false;
+    state.eq.needGesture = true;
+    updateEqUI();
+  }
+  /* 마이크 연결 + AudioContext 깨우기. gesture=true(탭 직후)일 때만 resume 결과를 기다린다. */
+  function eqStart(gesture){
+    if (state.eq.starting) return state.eq.starting;
+    state.eq.wanted = true;
+    primeAudio();
+    var p = Promise.resolve().then(function(){
+      return ensureMic();
+    }).then(function(){
+      var ctx = state.audioCtx;
+      if (!ctx) return eqGoLive();
+      if (ctx.state === 'suspended'){
+        if (!gesture){ state.eq.live = false; state.eq.needGesture = true; updateEqUI(); return; }
+        return eqResumeCtx(ctx).then(function(ok){
+          if (ok && state.eq.wanted) eqGoLive();
+          else { state.eq.live = false; state.eq.needGesture = true; updateEqUI(); }
+        });
+      }
+      eqGoLive();
+    }).catch(function(){
+      // 자동 시도가 막혀도 조용히 대기 — 첫 터치(pointerdown)에서 다시 시도한다
+      state.eq.live = false;
+      state.eq.needGesture = true;
+      updateEqUI();
+    }).then(function(){ state.eq.starting = null; });
+    state.eq.starting = p;
+    return p;
+  }
+  function toggleEq(){
+    if (state.eq.live){
+      // 명시적으로 끈 경우에만 'off'를 기억 → 다음 로드 때 자동 시작을 건너뛴다
+      state.eq.wanted = false;
+      state.eq.needGesture = false;
+      safeStorageSet(STORAGE.eq, 'off');
+      eqStop();
+      maybeReleaseMic();
+    } else {
+      try { localStorage.removeItem(STORAGE.eq); } catch (e) {}
+      state.eq.wanted = true;
+      eqStart(true);
+    }
+  }
+  function eqOnGesture(){
+    if (!state.eq.wanted) return;
+    if (state.eq.live){
+      if (state.audioCtx && state.audioCtx.state === 'suspended') primeAudio();
+      return;
+    }
+    if (state.eq.gestureTried) return;
+    state.eq.gestureTried = true;
+    eqStart(true);
+  }
+  function eqTick(){
+    state.eq.raf = 0;
+    if (!state.eq.live) return;
+    var an = state.analyser;
+    var n = EQ_BARS;
+    var target = state.eq.target, disp = state.eq.disp, peaks = state.eq.peak, bars = state.eq.bars;
+    var i;
+    var hasData = !!(an && typeof an.getByteFrequencyData === 'function' && state.audioCtx && state.audioCtx.state !== 'suspended');
+    if (hasData){
+      var bins = an.frequencyBinCount || (an.fftSize ? Math.floor(an.fftSize / 2) : 512);
+      var data = state.eq.freq;
+      if (!data || data.length !== bins) data = state.eq.freq = new Uint8Array(bins);
+      an.getByteFrequencyData(data);
+      var nyquist = (state.audioCtx.sampleRate || 44100) / 2;
+      var ratio = EQ_F_HI / EQ_F_LO;
+      for (i = 0; i < n; i++){
+        var f0 = EQ_F_LO * Math.pow(ratio, i / n);
+        var f1 = EQ_F_LO * Math.pow(ratio, (i + 1) / n);
+        var b0 = Math.max(1, Math.floor(f0 / nyquist * bins));
+        var b1 = Math.min(bins - 1, Math.max(b0, Math.floor(f1 / nyquist * bins)));
+        var mx = 0, sum = 0, cnt = 0;
+        for (var b = b0; b <= b1; b++){ var v = data[b]; if (v > mx) mx = v; sum += v; cnt++; }
+        var val = cnt ? (mx * 0.65 + (sum / cnt) * 0.35) : 0;
+        var norm = (val - EQ_NOISE_FLOOR) / (255 - EQ_NOISE_FLOOR);
+        if (norm < 0) norm = 0;
+        var tilt = 1 + 0.6 * (i / (n - 1));           // 고음으로 갈수록 낮아지는 스펙트럼 경사 보정
+        target[i] = Math.min(1, Math.pow(norm * tilt * EQ_GAIN, 0.72));
+      }
+    } else {
+      for (i = 0; i < n; i++) target[i] = 0;
+    }
+    for (i = 0; i < n; i++){
+      var t = target[i];
+      var d = disp[i];
+      d = t > d ? d + (t - d) * 0.58 : d + (t - d) * 0.16;   // 빠른 상승 · 부드러운 감쇠
+      if (d < 0.001) d = 0;
+      disp[i] = d;
+      var pk = peaks[i];
+      pk = pk > d ? Math.max(d, pk - 0.012) : d;             // 피크 감쇠
+      peaks[i] = pk;
+      var h = EQ_MIN_H + Math.max(d, pk) * (1 - EQ_MIN_H);
+      if (bars[i]) bars[i].style.transform = 'scaleY(' + (Math.round(h * 1000) / 1000) + ')';
+    }
+    state.eq.raf = requestAnimationFrame(eqTick);
+  }
+  function eqInit(){
+    eqBuildBars();
+    updateEqUI();
+    if (state.eq.wanted) eqStart(false);   // 기본 ON — 로드 즉시 마이크 연결 자동 시도
+  }
+  /* AudD 녹음 종료 뒤에도 이퀄라이저가 마이크를 쓰는 중이면 스트림을 유지한다 */
+  function maybeReleaseMic(){
+    if (state.eq && state.eq.live) return;
+    if (state.listening || state.autoOn) return;
+    releaseMic();
+  }
 
   /* ---------- 마이크 · 레벨 ---------- */
   function errWith(name, msg){
@@ -1259,20 +1520,26 @@ option{background:#14161c; color:#f4ede2}
   }
   function ensureMic(){
     if (state.micStream && state.analyser) return Promise.resolve(state.micStream);
+    if (state.micPending) return state.micPending;   // 이퀄라이저 자동 시작과 동시에 요청돼도 스트림은 하나만
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
       return Promise.reject(errWith('mic_unavailable'));
     }
-    return navigator.mediaDevices.getUserMedia({
+    state.micPending = navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: false,
         noiseSuppression: false,
         autoGainControl: false
       }
     }).then(function(stream){
+      state.micPending = null;
       state.micStream = stream;
       setupAnalyser(stream);
       return stream;
+    }, function(err){
+      state.micPending = null;
+      throw err;
     });
+    return state.micPending;
   }
   /* iOS 사파리는 사용자 탭 안에서 AudioContext를 깨워 두어야 레벨계가 살아난다 */
   function primeAudio(){
@@ -1298,6 +1565,8 @@ option{background:#14161c; color:#f4ede2}
       state.levelEverPositive = false;
       state.levelData = (typeof Float32Array !== 'undefined') ? new Float32Array(an.fftSize) : null;
       startMeter();
+      // 마이크·분석기가 준비되면 이퀄라이저를 곧바로 살린다 (기본 ON 또는 지금 듣기와 동시에)
+      if (state.eq && state.eq.wanted && !state.eq.live) eqTryGoLive();
     } catch (e) {
       state.analyser = null;
     }
@@ -1331,6 +1600,12 @@ option{background:#14161c; color:#f4ede2}
     state.levelRaf = requestAnimationFrame(tick);
   }
   function releaseMic(){
+    if (state.eq && state.eq.raf){ cancelAnimationFrame(state.eq.raf); state.eq.raf = 0; }
+    if (state.eq){
+      state.eq.live = false;
+      eqResetBars();
+      updateEqUI();
+    }
     if (state.levelRaf){ cancelAnimationFrame(state.levelRaf); state.levelRaf = 0; }
     if (state.micStream){
       try { state.micStream.getTracks().forEach(function(t){ try { t.stop(); } catch (e) {} }); } catch (e) {}
@@ -1554,7 +1829,7 @@ option{background:#14161c; color:#f4ede2}
     updateAutoUI();
     if (!state.listening){
       setStatus('idle', '자동 인식 중지됨');
-      releaseMic();
+      maybeReleaseMic();
     }
   }
   function listenOnce(manual){
@@ -1611,7 +1886,7 @@ option{background:#14161c; color:#f4ede2}
       state.listening = false;
       updateAutoUI();
       if (state.autoOn) scheduleNext();
-      else releaseMic();
+      else maybeReleaseMic();
     });
   }
 
@@ -1630,6 +1905,12 @@ option{background:#14161c; color:#f4ede2}
   el.prevBtn.addEventListener('click', function(){ step(-1); });
   el.nextBtn.addEventListener('click', function(){ step(1); });
   el.spinBtn.addEventListener('click', toggleSpin);
+  el.eq.addEventListener('click', function(){ toggleEq(); });
+  el.eq.addEventListener('keydown', function(e){
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar'){
+      e.preventDefault(); e.stopPropagation(); toggleEq();
+    }
+  });
 
   el.listBtn.addEventListener('click', openDrawer);
   el.drawerClose.addEventListener('click', closeDrawer);
@@ -1683,6 +1964,7 @@ option{background:#14161c; color:#f4ede2}
   loadSettings();
   syncSettingsUI();
   updateAutoUI();
+  eqInit();
   el.tokenInput.value = state.token || '';
   // URL 쿼리 ?room=<code> → np:room 에 저장하고 즉시 연결
   var qRoom = readRoomQuery();
