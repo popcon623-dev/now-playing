@@ -72,6 +72,7 @@ Adele - Someone Like You
 - `clock.html` — 다크 + 웜골드 탁상시계 (큰 시간 숫자 · 날씨/미세먼지 · 야간 디밍 · 잔상 방지)
 - `calendar.html` — clock.html과 한 세트인 다크 + 웜골드 풀스크린 탁상 달력 (가로 100vw×100dvh 꽉 찬 7열 · 오늘 자동 강조(웜골드 배지+`오늘`) · 2026~2027 한국 법정 공휴일·대체공휴일 · 자정 자동 갱신 · ◀▶/스와이프 월 이동 · `t`/스페이스/`오늘`로 오늘 달 · Wake Lock · 잔상 방지)
 - `heroes.html` — 꼬마 히어로 코믹 스크린세이버: 오리지널 치비 히어로 6인방(볼트 · 웹비 · 실디 · 해머 · 그린티 · 미스틱)이 다크 배경에 툭툭 등장해 벌이는 무작위 코믹 슬랩스틱 21종(개인 액션 18 + 랜덤 듀오 하이파이브·톡 부딪힘 + 6인 단체 소환) · Canvas 2D 레티나 DPR · 탭하면 다음 장면 · 좌상단 작은 시계(기본 ON) · 하단 자동 숨김 컨트롤(다음 장면 · 단체 소환 · 시계 · 전체화면) · `?act=<id>&t=<초>&freeze=1` 딥링크 · 외부 요청 0
+- `soulband.html` — 소울 밴드 라이브 클럽 스크린세이버: 딥 다크 빈티지 재즈·소울 클럽 무대(붉은 벨벳 커튼 · 아치 패널 · 원목 무대 바닥 · 상단 트러스)에서 오리지널 혼성 소울 밴드 5인(리드 보컬 · 색소폰 · 건반/오르간 · 베이스 · 드럼)이 라이브로 연주 · 조명 테마 4종(Warm Amber 78 BPM · Midnight Violet 88 · Crimson Live 96 · Auto 서서히 전환) · 트러스 볼류메트릭 스포트라이트 빔 스윕 · 마이크 Web Audio 반응(저역→드럼·바닥·조명 맥동, 중역→보컬 몸짓·스포트라이트, 고역→심벌·먼지 반짝임; 기본 자동 대기, 꺼지면 자체 그루브) · 좌상단 작은 시계(기본 ON) · 하단 자동 숨김 컨트롤(조명 테마 · 마이크 · 시계 · 전체화면) · `?theme=amber|violet|crimson|auto` 딥링크 · 외부 요청 0
 - `ambient.html` — 오디오룸 스크린세이버 7종 (아날로그 VU 미터 · 진공관 명기 4종 빛 · 조용한 비 창문 · 잉걸불 · 실사 불멍 · 턴테이블 · 오실로스코프 · 시계 오버레이 · 마이크 반응 · `?scene=ember|real-fire|turntable|scope` 딥링크, 옛 `?scene=fire`는 `ember`로 연결)
   - **잉걸불(`ember`)** — 만화 같은 장작불을 대신한 추상 매크로 숯불·잉걸불 광원. 마이크 소리(저역·중역·고역)에 2배 크게 반응(빠른 어택·느린 릴리즈)하고, 조용할 땐 문정동 실시간 바람(Open-Meteo, 10분마다)의 세기·방향에 따라 불티와 빛이 흔들립니다. API 실패 시에도 잔잔한 자율 호흡은 그대로.
   - **실사 불멍(`real-fire`)** — AI 영상 생성으로 만든 실사 모닥불(1280×720 · 24fps)을 크로스페이드 심리스 루프 9.25초로 다듬은 로컬 파일 `assets/real-fire.mp4`(무음 H.264 · 약 2.0MB)를 `object-fit: cover`로 화면 가득 재생. 재생이 막히거나 실패하면 `assets/real-fire-poster.jpg` 포스터로 폴백하고, 다른 장면을 보는 동안에는 재생을 멈춥니다.
@@ -82,8 +83,8 @@ Adele - Someone Like You
 - `collection-79.js` — 79건 메타데이터(`window.USER_COLLECTION`)
 - `covers/` — 79장 커버 이미지 (360×360 JPEG, `covers/<id>.jpg`)
 - `assets/` — 실사 불멍 장면용 `real-fire.mp4`(1280×720 · 9.25s · 무음 · 2.05MB) · `real-fire-poster.jpg`(52KB)
-- `icons/` — 홈 화면 아이콘 (`apple-touch-icon.png` 180, `icon-192.png`, `icon-512.png` + 탁상시계용 `clock-*`, 스크린세이버용 `ambient-*`, 달력용 `calendar-*`, 꼬마 히어로용 `heroes-*`)
-- `manifest.json` · `clock-manifest.json` · `ambient-manifest.json` · `calendar-manifest.json` · `heroes-manifest.json` — 페이지별 PWA 설정 (모두 `display: standalone`, 다크 테마)
+- `icons/` — 홈 화면 아이콘 (`apple-touch-icon.png` 180, `icon-192.png`, `icon-512.png` + 탁상시계용 `clock-*`, 스크린세이버용 `ambient-*`, 달력용 `calendar-*`, 꼬마 히어로용 `heroes-*`, 소울 밴드용 `soulband-*`)
+- `manifest.json` · `clock-manifest.json` · `ambient-manifest.json` · `calendar-manifest.json` · `heroes-manifest.json` · `soulband-manifest.json` — 페이지별 PWA 설정 (모두 `display: standalone`, 다크 테마)
 
 ## 전체화면 · 홈 화면 앱
 
