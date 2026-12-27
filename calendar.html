@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>탁상 달력 · 오디오룸</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="탁상 달력">
+<meta name="theme-color" content="#050504">
+<link rel="manifest" href="calendar-manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/calendar-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/calendar-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600&family=Noto+Sans+KR:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;1,500&display=swap">
+<style>
+/* ============================================================
+   탁상 달력 · 다크 + 웜골드 (탁상시계 clock.html 과 한 세트)
+   100vw × 100dvh 풀-뷰포트 · 가로 꽉 찬 7열 달력 · 외부 API 0
+   ============================================================ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;height:100dvh;background:#000;overflow:hidden;overscroll-behavior:none}
+body{
+  font-family:'Inter','Noto Sans KR',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo',sans-serif;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:geometricPrecision;
+  font-kerning:normal;
+  color:#f4ede2;
+  -webkit-user-select:none;user-select:none;
+  -webkit-tap-highlight-color:transparent;
+  touch-action:manipulation;
+}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+
+#screen{
+  position:fixed;inset:0;left:0;top:0;
+  width:100vw;height:100vh;height:100dvh;
+  overflow:hidden;isolation:isolate;
+  background:#050504;color:#f4ede2;
+  font-variant-numeric:tabular-nums lining-nums;
+  --gold:#e6c27a;
+  --gold-2:#d8b068;
+  --gold-hi:#f6e3c4;
+  --cream:#f4ede2;
+  --coral:#e0866e;
+  --slate:#8ba7cc;
+  --px:max(clamp(16px,3vw,46px),env(safe-area-inset-left,0px));
+  --pxr:max(clamp(16px,3vw,46px),env(safe-area-inset-right,0px));
+  --pt:max(clamp(12px,2.5vh,30px),env(safe-area-inset-top,0px));
+  --pb:max(clamp(12px,2.5vh,28px),env(safe-area-inset-bottom,0px));
+}
+.bg{
+  position:absolute;inset:0;
+  background:
+    radial-gradient(112% 72% at 50% -10%, rgba(230,194,122,.13) 0%, rgba(230,194,122,.035) 36%, rgba(230,194,122,0) 62%),
+    radial-gradient(85% 62% at 50% 110%, rgba(224,164,92,.06) 0%, rgba(224,164,92,0) 62%),
+    linear-gradient(180deg,#0c0a07 0%,#080706 44%,#050504 100%);
+}
+.bg::after{
+  content:"";position:absolute;inset:0;
+  background:radial-gradient(125% 120% at 50% 44%, rgba(0,0,0,0) 54%, rgba(0,0,0,.52) 100%);
+}
+.grain{
+  position:absolute;inset:0;pointer-events:none;z-index:5;opacity:.5;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+#shift{
+  position:absolute;inset:0;z-index:2;
+  display:flex;flex-direction:column;
+  padding:var(--pt) var(--pxr) var(--pb) var(--px);
+  transform:translate3d(var(--sx,0px),var(--sy,0px),0);
+}
+
+/* ---------- 상단 헤더 ---------- */
+.top{
+  flex:none;
+  display:flex;align-items:flex-end;justify-content:space-between;gap:clamp(10px,2vw,28px);
+  padding-bottom:clamp(8px,1.7vh,18px);
+}
+.monthwrap{display:flex;align-items:flex-end;gap:clamp(10px,1.6vw,22px);min-width:0}
+.month{display:flex;flex-direction:column;gap:clamp(2px,.5vh,6px);min-width:0}
+.m-en{
+  font-size:clamp(10.5px,1.02vw,15px);font-weight:500;letter-spacing:.42em;
+  color:rgba(230,194,122,.72);text-transform:uppercase;line-height:1;padding-left:.12em;
+}
+.m-num{
+  font-family:'Playfair Display','Noto Sans KR',Georgia,serif;font-weight:500;
+  font-size:clamp(30px,3.9vw,60px);line-height:.92;letter-spacing:.01em;white-space:nowrap;
+  background:linear-gradient(180deg,#fcf4e4 0%,#f3dab0 42%,#e3b274 76%,#cf9956 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 .03em .1em rgba(224,164,92,.16));
+}
+.nav{display:inline-flex;align-items:center;gap:clamp(4px,.5vw,8px);padding-bottom:clamp(2px,.6vh,8px)}
+.nav button{
+  height:clamp(28px,4vh,40px);min-width:clamp(28px,4vh,40px);padding:0 clamp(6px,1vw,14px);
+  border-radius:999px;border:1px solid rgba(224,164,92,.2);background:rgba(244,237,226,.022);
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:clamp(13px,1.25vw,17px);font-weight:400;letter-spacing:.02em;color:rgba(244,237,226,.66);
+  transition:background .22s ease,border-color .22s ease,color .22s ease,transform .15s ease;
+}
+.nav button svg{display:block;width:1.05em;height:1.05em}
+.nav button.today-btn{
+  padding:0 clamp(11px,1.3vw,19px);
+  font-size:clamp(10.5px,1.02vw,14px);font-weight:500;letter-spacing:.24em;
+  color:var(--gold);border-color:rgba(224,164,92,.34);
+  text-indent:.24em;
+}
+.nav button:active{background:rgba(224,164,92,.18);border-color:rgba(224,164,92,.58);color:var(--gold-hi);transform:scale(.96)}
+.nav button.today-btn:active{color:#fff3df}
+
+.right{display:flex;align-items:flex-end;gap:clamp(8px,1.2vw,18px);min-width:0}
+.now{display:flex;align-items:baseline;gap:clamp(7px,1vw,14px);white-space:nowrap}
+.now .clock{
+  font-size:clamp(20px,2.5vw,40px);font-weight:300;letter-spacing:.015em;line-height:1;
+  color:#eec98f;text-shadow:0 0 20px rgba(224,164,92,.16);
+}
+.now .date{font-size:clamp(11.5px,1.22vw,18px);font-weight:400;letter-spacing:.08em;color:rgba(244,237,226,.58)}
+.now .date b{font-weight:500;color:rgba(230,177,116,.94);letter-spacing:.08em}
+#fsBtn{
+  flex:none;height:clamp(28px,4vh,40px);min-width:clamp(28px,4vh,40px);padding:0;
+  border-radius:999px;border:1px solid rgba(224,164,92,.16);background:rgba(244,237,226,.018);
+  display:inline-flex;align-items:center;justify-content:center;gap:.5em;
+  color:rgba(244,237,226,.55);font-size:clamp(12px,1.1vw,15px);
+  transition:background .22s ease,border-color .22s ease,color .22s ease;
+}
+#fsBtn svg{display:block;width:1.05em;height:1.05em}
+#fsBtn span{display:none}
+#fsBtn[hidden]{display:none !important}
+#fsBtn:active{background:rgba(224,164,92,.18);border-color:rgba(224,164,92,.5);color:var(--gold-hi)}
+@media (min-width:1180px){
+  #fsBtn{width:auto;padding:0 clamp(10px,1vw,16px)}
+  #fsBtn span{display:inline}
+}
+
+/* ---------- 요일 머리글 ---------- */
+.weekdays{
+  flex:none;display:grid;grid-template-columns:repeat(7,1fr);gap:clamp(3px,.5vw,8px);
+  padding:clamp(6px,1.1vh,12px) 0 clamp(6px,1.1vh,12px);
+  border-top:1px solid rgba(224,164,92,.22);
+  border-bottom:1px solid rgba(224,164,92,.09);
+  position:relative;
+}
+.weekdays::before{
+  content:"";position:absolute;left:0;right:0;top:-1px;height:1px;
+  background:linear-gradient(90deg,rgba(224,164,92,0),rgba(224,164,92,.42) 18%,rgba(224,164,92,.24) 50%,rgba(224,164,92,.42) 82%,rgba(224,164,92,0));
+}
+.weekdays span{
+  padding-left:clamp(8px,1.1vw,18px);
+  font-size:clamp(11px,1.02vw,15px);font-weight:500;letter-spacing:.32em;line-height:1;
+  color:rgba(244,237,226,.48);
+}
+.weekdays .wd-sun{color:rgba(224,134,110,.9)}
+.weekdays .wd-sat{color:rgba(139,167,204,.9)}
+
+/* ---------- 달력 본체 ---------- */
+#cal{
+  flex:1 1 auto;min-height:0;
+  display:grid;grid-template-columns:repeat(7,1fr);grid-auto-rows:1fr;
+  gap:clamp(3px,.5vw,8px);
+  padding-top:clamp(4px,.9vh,10px);
+}
+.cell{
+  position:relative;min-height:0;overflow:hidden;
+  padding:clamp(5px,.95vh,12px) clamp(6px,1vw,16px);
+  border-radius:clamp(8px,.95vw,16px);
+  border:1px solid rgba(244,237,226,.042);
+  background:rgba(244,237,226,.012);
+  display:flex;flex-direction:column;align-items:flex-start;
+  transition:border-color .3s ease,background .3s ease;
+}
+.cell .d{
+  flex:none;display:grid;place-items:center;
+  width:clamp(28px,2.9vw,50px);height:clamp(28px,2.9vw,50px);
+  margin:-.2em 0 0 -.2em;border-radius:50%;
+  font-size:clamp(16px,min(2.08vw,2.85vh),34px);font-weight:400;line-height:1;
+  letter-spacing:-.01em;color:rgba(244,237,226,.88);
+}
+.cell .h{
+  margin-top:clamp(2px,.55vh,7px);padding-left:clamp(2px,.25vw,5px);
+  font-size:clamp(9.5px,min(.9vw,1.28vh),14px);font-weight:400;letter-spacing:.02em;line-height:1.15;
+  color:var(--coral);white-space:nowrap;opacity:.88;
+}
+.cell .t{
+  position:absolute;right:clamp(6px,.9vw,14px);top:clamp(6px,.9vh,12px);
+  font-size:clamp(8.5px,.78vw,12px);font-weight:600;letter-spacing:.2em;
+  color:var(--gold);text-shadow:0 0 12px rgba(230,194,122,.35);
+}
+.cell.sun .d{color:rgba(224,134,110,.94)}
+.cell.sat .d{color:rgba(139,167,204,.94)}
+.cell.hol .d{color:#e7927b}
+.cell.hol .h{color:#e7927b}
+.cell.out{opacity:.3}
+.cell.out .d{font-weight:300}
+.cell.today{
+  border-color:rgba(230,194,122,.55);
+  background:
+    radial-gradient(120% 130% at 28% 18%, rgba(230,194,122,.15) 0%, rgba(230,194,122,.035) 56%, rgba(230,194,122,0) 100%);
+  box-shadow:0 0 0 1px rgba(230,194,122,.12) inset, 0 0 30px rgba(230,194,122,.10), 0 10px 34px -18px rgba(0,0,0,.8);
+}
+.cell.today .d{
+  background:linear-gradient(160deg,#fce9c6 0%,#e6c27a 46%,#c9964f 100%);
+  color:#1b1308 !important;font-weight:600;
+  box-shadow:0 0 22px rgba(230,194,122,.42), 0 2px 8px rgba(0,0,0,.55);
+  width:clamp(30px,3.1vw,54px);height:clamp(30px,3.1vw,54px);
+  margin:-.12em 0 0 -.08em;
+  font-size:clamp(16px,min(2.1vw,2.9vh),35px);
+}
+.cell.today .h{padding-left:.52em}
+
+/* ---------- 세로 화면 보정 ---------- */
+@media (orientation:portrait){
+  .cell{padding:clamp(5px,1.1vh,11px) clamp(5px,.9vw,10px)}
+  #cal{gap:clamp(3px,.55vw,6px)}
+  .weekdays span{padding-left:clamp(6px,.9vw,12px);letter-spacing:.18em}
+}
+</style>
+</head>
+<body>
+<div id="screen" class="screen">
+  <div class="bg"></div>
+
+  <div id="shift">
+    <header class="top">
+      <div class="monthwrap">
+        <div class="month">
+          <span class="m-en" id="monthEn">DECEMBER</span>
+          <span class="m-num" id="monthNum">2026.12</span>
+        </div>
+        <nav class="nav" aria-label="월 이동">
+          <button id="prevBtn" type="button" aria-label="이전 달">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
+          </button>
+          <button id="todayBtn" type="button" class="today-btn" aria-label="오늘 달로">오늘</button>
+          <button id="nextBtn" type="button" aria-label="다음 달">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg>
+          </button>
+        </nav>
+      </div>
+
+      <div class="right">
+        <div class="now" aria-live="off">
+          <span class="clock" id="nowTime">--:--</span>
+          <span class="date" id="nowDate">----.--.--</span>
+        </div>
+        <button id="fsBtn" type="button" aria-pressed="false" aria-label="전체화면으로 열기 (주소창 숨김)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#e0a45c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 9.2V4.2h5M19.8 9.2V4.2h-5M4.2 14.8v5h5M19.8 14.8v5h-5"/></svg>
+          <span id="fsLabel">전체화면</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="weekdays" id="weekdays" aria-hidden="true">
+      <span class="wd-sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="wd-sat">토</span>
+    </div>
+
+    <main id="cal" role="grid" aria-label="월간 달력"></main>
+  </div>
+
+  <div class="grain"></div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  /* ---------- 상수 ---------- */
+  var DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+  var MONTH_EN = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
+  /* 한국 법정 공휴일 2026~2027 (관공서의 공휴일에 관한 규정 / 2026·2027 월력요항 기준, 대체공휴일 포함) */
+  var HOLIDAYS = {
+    '2026-01-01': '신정',
+    '2026-02-16': '설 연휴', '2026-02-17': '설날', '2026-02-18': '설 연휴',
+    '2026-03-01': '삼일절', '2026-03-02': '대체공휴일',
+    '2026-05-01': '노동절', '2026-05-05': '어린이날',
+    '2026-05-24': '부처님오신날', '2026-05-25': '대체공휴일',
+    '2026-06-03': '지방선거', '2026-06-06': '현충일',
+    '2026-07-17': '제헌절',
+    '2026-08-15': '광복절', '2026-08-17': '대체공휴일',
+    '2026-09-24': '추석 연휴', '2026-09-25': '추석', '2026-09-26': '추석 연휴',
+    '2026-10-03': '개천절', '2026-10-05': '대체공휴일', '2026-10-09': '한글날',
+    '2026-12-25': '성탄절',
+    '2027-01-01': '신정',
+    '2027-02-06': '설 연휴', '2027-02-07': '설날', '2027-02-08': '설 연휴', '2027-02-09': '대체공휴일',
+    '2027-03-01': '삼일절',
+    '2027-05-01': '노동절', '2027-05-03': '대체공휴일', '2027-05-05': '어린이날',
+    '2027-05-13': '부처님오신날', '2027-06-06': '현충일',
+    '2027-07-17': '제헌절', '2027-07-19': '대체공휴일',
+    '2027-08-15': '광복절', '2027-08-16': '대체공휴일',
+    '2027-09-14': '추석 연휴', '2027-09-15': '추석', '2027-09-16': '추석 연휴',
+    '2027-10-03': '개천절', '2027-10-04': '대체공휴일', '2027-10-09': '한글날', '2027-10-11': '대체공휴일',
+    '2027-12-25': '성탄절', '2027-12-27': '대체공휴일'
+  };
+  var SHIFTS = [[0,0],[1,1],[-1,2],[2,-1],[-2,0],[1,-2],[-1,-1],[2,2],[-2,-2],[0,2],[0,-2],[1,0],[-1,0]];
+
+  /* ---------- 요소 ---------- */
+  function $(id){ return document.getElementById(id); }
+  var screenEl = $('screen');
+  var shiftEl = $('shift');
+  var monthNumEl = $('monthNum');
+  var monthEnEl = $('monthEn');
+  var calEl = $('cal');
+  var nowTimeEl = $('nowTime');
+  var nowDateEl = $('nowDate');
+  var prevBtn = $('prevBtn');
+  var nextBtn = $('nextBtn');
+  var todayBtn = $('todayBtn');
+  var fsBtn = $('fsBtn');
+  var fsLabel = $('fsLabel');
+
+  function pad2(n){ return n < 10 ? '0' + n : '' + n; }
+  function keyOf(y, m, d){ return y + '-' + pad2(m + 1) + '-' + pad2(d); }
+
+  /* ---------- 상태 ---------- */
+  var view = { y: 2026, m: 11 };
+  var lastTodayKey = '';
+  var lastMinute = -1;
+
+  function todayKey(){
+    var n = new Date();
+    return keyOf(n.getFullYear(), n.getMonth(), n.getDate());
+  }
+
+  /* ---------- 렌더 ---------- */
+  function render(){
+    var n = new Date();
+    var tKey = keyOf(n.getFullYear(), n.getMonth(), n.getDate());
+    lastTodayKey = tKey;
+
+    monthNumEl.textContent = view.y + '.' + pad2(view.m + 1);
+    monthEnEl.textContent = MONTH_EN[view.m];
+
+    var first = new Date(view.y, view.m, 1);
+    var startDow = first.getDay();                                  // 0 = 일요일
+    var daysInMonth = new Date(view.y, view.m + 1, 0).getDate();
+    var rows = Math.ceil((startDow + daysInMonth) / 7);             // 4·5·6행
+    var total = rows * 7;
+    var startDate = new Date(view.y, view.m, 1 - startDow);
+
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < total; i++){
+      var d = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + i);
+      var y = d.getFullYear(), m = d.getMonth(), day = d.getDate();
+      var key = keyOf(y, m, day);
+      var dow = d.getDay();
+      var out = (y !== view.y || m !== view.m);
+      var hol = HOLIDAYS[key] || '';
+      var isToday = (key === tKey && !out);
+      var cls = 'cell';
+      if (dow === 0) cls += ' sun';
+      if (dow === 6) cls += ' sat';
+      if (hol) cls += ' hol';
+      if (out) cls += ' out';
+      if (isToday) cls += ' today';
+
+      var cell = document.createElement('div');
+      cell.className = cls;
+      cell.setAttribute('data-date', key);
+      cell.setAttribute('role', 'gridcell');
+      if (hol) cell.setAttribute('data-holiday', hol);
+      if (isToday) cell.setAttribute('aria-current', 'date');
+      cell.setAttribute('aria-label', y + '년 ' + (m + 1) + '월 ' + day + '일 ' + DAYS[dow] + (hol ? ' ' + hol : '') + (isToday ? ' 오늘' : ''));
+
+      var num = document.createElement('span');
+      num.className = 'd'; num.textContent = day;
+      cell.appendChild(num);
+      if (hol && !out){
+        var h = document.createElement('span');
+        h.className = 'h'; h.textContent = hol;
+        cell.appendChild(h);
+      }
+      if (isToday){
+        var t = document.createElement('span');
+        t.className = 't'; t.textContent = '오늘';
+        cell.appendChild(t);
+      }
+      frag.appendChild(cell);
+    }
+    calEl.innerHTML = '';
+    calEl.appendChild(frag);
+    calEl.setAttribute('data-rows', rows);
+    calEl.style.setProperty('--rows', rows);
+  }
+
+  function setView(y, m){
+    while (m < 0){ m += 12; y -= 1; }
+    while (m > 11){ m -= 12; y += 1; }
+    view.y = y; view.m = m;
+    render();
+  }
+  function shiftMonth(delta){ setView(view.y, view.m + delta); }
+  function goToday(){
+    var n = new Date();
+    setView(n.getFullYear(), n.getMonth());
+  }
+
+  /* ---------- 시계 · 자정 롤오버 · 번인 방지 ---------- */
+  function tick(){
+    var n = new Date();
+    var hh = pad2(n.getHours()), mm = pad2(n.getMinutes());
+
+    var tText = hh + ':' + mm;
+    if (nowTimeEl.textContent !== tText) nowTimeEl.textContent = tText;
+    var dText = n.getFullYear() + '.' + pad2(n.getMonth() + 1) + '.' + pad2(n.getDate()) + ' ' + DAYS[n.getDay()];
+    if (nowDateEl.textContent !== dText) nowDateEl.textContent = dText;
+
+    /* 번인 방지: 1분마다 ±1~2px 미세 픽셀 시프트 */
+    if (mm !== lastMinute){
+      lastMinute = Number(mm);
+      var sh = SHIFTS[Number(mm) % SHIFTS.length];
+      shiftEl.style.setProperty('--sx', sh[0] + 'px');
+      shiftEl.style.setProperty('--sy', sh[1] + 'px');
+    }
+
+    /* 자정이 지나면: 오늘 강조 자동 갱신 + 오늘 달을 보고 있었다면 새 달로 넘어간다 */
+    var tKey = keyOf(n.getFullYear(), n.getMonth(), n.getDate());
+    if (tKey !== lastTodayKey){
+      var wasFollowing = false;
+      if (lastTodayKey){
+        var py = parseInt(lastTodayKey.slice(0, 4), 10);
+        var pm = parseInt(lastTodayKey.slice(5, 7), 10) - 1;
+        wasFollowing = (view.y === py && view.m === pm);
+      }
+      if (wasFollowing){ view.y = n.getFullYear(); view.m = n.getMonth(); }
+      render();
+    }
+  }
+
+  /* ---------- 월 이동 조작 ---------- */
+  prevBtn.addEventListener('click', function(e){ e.stopPropagation(); shiftMonth(-1); });
+  nextBtn.addEventListener('click', function(e){ e.stopPropagation(); shiftMonth(1); });
+  todayBtn.addEventListener('click', function(e){ e.stopPropagation(); goToday(); });
+
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'ArrowLeft'){ e.preventDefault(); shiftMonth(-1); }
+    else if (e.key === 'ArrowRight'){ e.preventDefault(); shiftMonth(1); }
+    else if (e.key === 't' || e.key === 'T' || e.key === ' ' || e.key === 'Spacebar' || e.code === 'Space'){
+      e.preventDefault(); goToday();
+    } else if (e.key === 'Escape'){ goToday(); }
+  });
+
+  /* 스와이프: 왼쪽으로 밀면 다음 달, 오른쪽으로 밀면 이전 달 */
+  var sw = null;
+  screenEl.addEventListener('pointerdown', function(e){ sw = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
+  screenEl.addEventListener('pointerup', function(e){
+    if (!sw || e.pointerId !== sw.id) return;
+    var dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+    sw = null;
+    if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.35) shiftMonth(dx < 0 ? 1 : -1);
+  });
+  screenEl.addEventListener('pointercancel', function(){ sw = null; });
+
+  /* ---------- 전체화면 토글 (홈 화면 앱에서는 이미 전체화면) ---------- */
+  var fsStandalone = (window.navigator.standalone === true)
+    || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+    || (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches);
+  function fsEl(){ return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function syncFsUI(){
+    if (!fsBtn) return;
+    if (fsStandalone){ fsBtn.hidden = true; return; }
+    var on = !!fsEl();
+    fsBtn.hidden = false;
+    fsBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    fsBtn.setAttribute('aria-label', on ? '전체화면 종료' : '전체화면으로 열기 (주소창 숨김)');
+    if (fsLabel) fsLabel.textContent = on ? '전체화면 종료' : '전체화면';
+  }
+  if (fsBtn){
+    fsBtn.addEventListener('click', function(e){
+      e.stopPropagation();
+      if (fsEl()){
+        var ex = document.exitFullscreen || document.webkitExitFullscreen;
+        if (ex){ try { ex.call(document); } catch (err) {} }
+        return;
+      }
+      var rootEl = document.documentElement;
+      var req = rootEl.requestFullscreen || rootEl.webkitRequestFullscreen;
+      if (!req) return;
+      try {
+        var pr = req.call(rootEl);
+        if (pr && pr.then) pr.then(syncFsUI).catch(function(){ setTimeout(syncFsUI, 150); });
+        else setTimeout(syncFsUI, 150);
+      } catch (err) {}
+    });
+    document.addEventListener('fullscreenchange', syncFsUI);
+    document.addEventListener('webkitfullscreenchange', syncFsUI);
+    syncFsUI();
+  }
+
+  /* ---------- 화면 꺼짐 방지 (Wake Lock) ---------- */
+  var wakeLock = null;
+  function ensureWakeLock(){
+    try {
+      if (!('wakeLock' in navigator) || wakeLock) return;
+      navigator.wakeLock.request('screen').then(function(sentinel){
+        wakeLock = sentinel;
+        sentinel.addEventListener('release', function(){ wakeLock = null; });
+      }).catch(function(){});
+    } catch (e) {}
+  }
+  ensureWakeLock();
+  document.addEventListener('pointerdown', function(){ ensureWakeLock(); }, { passive: true });
+  document.addEventListener('visibilitychange', function(){
+    if (document.visibilityState === 'visible'){ tick(); ensureWakeLock(); }
+  });
+
+  /* ---------- 시작 ---------- */
+  goToday();
+  tick();
+  setInterval(tick, 250);
+  setInterval(function(){ render(); }, 60 * 60 * 1000);   // 안전용: 매시간 강조 재렌더(자정 미감지 대비)
+
+  /* 검증용 읽기 훅 (UI·외부 전송 없음) */
+  try {
+    window.__calendarState = function(){
+      var n = new Date();
+      return {
+        y: view.y, m: view.m, today: keyOf(n.getFullYear(), n.getMonth(), n.getDate()),
+        rows: parseInt(calEl.getAttribute('data-rows'), 10) || 0,
+        cells: calEl.children.length
+      };
+    };
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>
