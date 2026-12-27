@@ -70,7 +70,7 @@ Adele - Someone Like You
 
 - `index.html` — 다크 하이파이 UI · 자동 인식 엔진 · 설정 패널 · 전체화면 Now Playing
 - `clock.html` — 다크 + 웜골드 탁상시계 (큰 시간 숫자 · 날씨/미세먼지 · 야간 디밍 · 잔상 방지)
-- `ambient.html` — 오디오룸 스크린세이버 3종 (아날로그 VU 미터 · 진공관 불빛 · 조용한 비 창문 · 시계 오버레이 · 마이크 반응)
+- `ambient.html` — 오디오룸 스크린세이버 4종 (아날로그 VU 미터 · 진공관 인티앰프 빛 · 조용한 비 창문 · 장작불 불멍 · 시계 오버레이 · 마이크 반응 · `?scene=fire` 딥링크)
 - `matcher.js` — 보유 컬렉션 79장 우선 매칭 엔진 (아티스트 별칭·앨범명·트랙리스트 유사도)
 - `collection-79.js` — 79건 메타데이터(`window.USER_COLLECTION`)
 - `covers/` — 79장 커버 이미지 (360×360 JPEG, `covers/<id>.jpg`)
