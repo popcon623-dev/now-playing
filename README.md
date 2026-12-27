@@ -71,6 +71,7 @@ Adele - Someone Like You
 - `index.html` — 다크 하이파이 UI · 자동 인식 엔진 · 설정 패널 · 전체화면 Now Playing
 - `clock.html` — 다크 + 웜골드 탁상시계 (큰 시간 숫자 · 날씨/미세먼지 · 야간 디밍 · 잔상 방지)
 - `calendar.html` — clock.html과 한 세트인 다크 + 웜골드 풀스크린 탁상 달력 (가로 100vw×100dvh 꽉 찬 7열 · 오늘 자동 강조(웜골드 배지+`오늘`) · 2026~2027 한국 법정 공휴일·대체공휴일 · 자정 자동 갱신 · ◀▶/스와이프 월 이동 · `t`/스페이스/`오늘`로 오늘 달 · Wake Lock · 잔상 방지)
+- `heroes.html` — 꼬마 히어로 코믹 스크린세이버: 오리지널 치비 히어로 6인방(볼트 · 웹비 · 실디 · 해머 · 그린티 · 미스틱)이 다크 배경에 툭툭 등장해 벌이는 무작위 코믹 슬랩스틱 21종(개인 액션 18 + 랜덤 듀오 하이파이브·톡 부딪힘 + 6인 단체 소환) · Canvas 2D 레티나 DPR · 탭하면 다음 장면 · 좌상단 작은 시계(기본 ON) · 하단 자동 숨김 컨트롤(다음 장면 · 단체 소환 · 시계 · 전체화면) · `?act=<id>&t=<초>&freeze=1` 딥링크 · 외부 요청 0
 - `ambient.html` — 오디오룸 스크린세이버 7종 (아날로그 VU 미터 · 진공관 명기 4종 빛 · 조용한 비 창문 · 잉걸불 · 실사 불멍 · 턴테이블 · 오실로스코프 · 시계 오버레이 · 마이크 반응 · `?scene=ember|real-fire|turntable|scope` 딥링크, 옛 `?scene=fire`는 `ember`로 연결)
   - **잉걸불(`ember`)** — 만화 같은 장작불을 대신한 추상 매크로 숯불·잉걸불 광원. 마이크 소리(저역·중역·고역)에 2배 크게 반응(빠른 어택·느린 릴리즈)하고, 조용할 땐 문정동 실시간 바람(Open-Meteo, 10분마다)의 세기·방향에 따라 불티와 빛이 흔들립니다. API 실패 시에도 잔잔한 자율 호흡은 그대로.
   - **실사 불멍(`real-fire`)** — AI 영상 생성으로 만든 실사 모닥불(1280×720 · 24fps)을 크로스페이드 심리스 루프 9.25초로 다듬은 로컬 파일 `assets/real-fire.mp4`(무음 H.264 · 약 2.0MB)를 `object-fit: cover`로 화면 가득 재생. 재생이 막히거나 실패하면 `assets/real-fire-poster.jpg` 포스터로 폴백하고, 다른 장면을 보는 동안에는 재생을 멈춥니다.
@@ -81,9 +82,9 @@ Adele - Someone Like You
 - `collection-79.js` — 79건 메타데이터(`window.USER_COLLECTION`)
 - `covers/` — 79장 커버 이미지 (360×360 JPEG, `covers/<id>.jpg`)
 - `assets/` — 실사 불멍 장면용 `real-fire.mp4`(1280×720 · 9.25s · 무음 · 2.05MB) · `real-fire-poster.jpg`(52KB)
-- `icons/` — 홈 화면 아이콘 (`apple-touch-icon.png` 180, `icon-192.png`, `icon-512.png` + 탁상시계용 `clock-*`, 스크린세이버용 `ambient-*`, 달력용 `calendar-*`)
-- `manifest.json` · `clock-manifest.json` · `ambient-manifest.json` · `calendar-manifest.json` — 페이지별 PWA 설정 (모두 `display: standalone`, 다크 테마)
+- `icons/` — 홈 화면 아이콘 (`apple-touch-icon.png` 180, `icon-192.png`, `icon-512.png` + 탁상시계용 `clock-*`, 스크린세이버용 `ambient-*`, 달력용 `calendar-*`, 꼬마 히어로용 `heroes-*`)
+- `manifest.json` · `clock-manifest.json` · `ambient-manifest.json` · `calendar-manifest.json` · `heroes-manifest.json` — 페이지별 PWA 설정 (모두 `display: standalone`, 다크 테마)
 
 ## 전체화면 · 홈 화면 앱
 
-세 페이지 모두 `viewport-fit=cover` + `apple-mobile-web-app-capable` + `black-translucent` 상태바 + `100vw × 100dvh` 로 화면을 가득 채웁니다. 사파리에서 **공유 → 홈 화면에 추가** 로 저장하면 주소창 없이 전체화면 앱처럼 열립니다. 일반 사파리/데스크톱에서 열었을 때는 상단(Now Playing)이나 하단(탁상시계·스크린세이버)의 **전체화면** 버튼, 우측 끝의 전체화면 버튼(달력)으로 주소창을 숨길 수 있습니다.
+모든 페이지가 `viewport-fit=cover` + `apple-mobile-web-app-capable` + `black-translucent` 상태바 + `100vw × 100dvh` 로 화면을 가득 채웁니다. 사파리에서 **공유 → 홈 화면에 추가** 로 저장하면 주소창 없이 전체화면 앱처럼 열립니다. 일반 사파리/데스크톱에서 열었을 때는 상단(Now Playing)이나 하단(탁상시계·스크린세이버)의 **전체화면** 버튼, 우측 끝의 전체화면 버튼(달력)으로 주소창을 숨길 수 있습니다.

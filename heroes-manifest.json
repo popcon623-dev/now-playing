@@ -1,0 +1,18 @@
+{
+  "name": "꼬마 히어로 코믹 스크린세이버 — 볼트 · 웹비 · 실디 · 해머 · 그린티 · 미스틱",
+  "short_name": "꼬마 히어로",
+  "description": "말랑말랑 치비 꼬마 히어로 6인방이 다크 배경에 툭툭 등장해 벌이는 무작위 코믹 슬랩스틱 스크린세이버",
+  "lang": "ko",
+  "start_url": "./heroes.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "fullscreen"],
+  "orientation": "any",
+  "background_color": "#07070b",
+  "theme_color": "#07070b",
+  "icons": [
+    { "src": "icons/heroes-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/heroes-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/heroes-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
