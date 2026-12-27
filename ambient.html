@@ -237,7 +237,7 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
     <section class="scene" id="scene-ember" aria-label="잉걸불 매크로"><canvas id="cv-ember"></canvas></section>
     <section class="scene scene-video" id="scene-real-fire" aria-label="실사 불멍 영상">
       <img class="rf-poster" id="rfPoster" src="assets/real-fire-poster.jpg" alt="" aria-hidden="true">
-      <video class="rf-video" id="rfVideo" muted loop playsinline autoplay preload="auto" poster="assets/real-fire-poster.jpg" disablepictureinpicture aria-hidden="true">
+      <video class="rf-video" id="rfVideo" muted loop playsinline preload="none" poster="assets/real-fire-poster.jpg" disablepictureinpicture aria-hidden="true">
         <source src="assets/real-fire.mp4" type="video/mp4">
       </video>
       <div class="rf-vignette" aria-hidden="true"></div>
@@ -3461,6 +3461,10 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
     var failed = false, lastTry = 0, ready = true;
     var state = { playing: false, failed: false, started: false };
 
+    function isShown(){ return !!(sceneEl && sceneEl.classList.contains('on')); }
+    function pauseIfHidden(){
+      if (videoEl && !videoEl.paused && !isShown()){ try { videoEl.pause(); } catch (e) {} }
+    }
     function tryPlay(){
       if (failed || !videoEl) return;
       try {
@@ -3491,27 +3495,36 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
       videoEl.addEventListener('error', markFailed);
       var src = videoEl.querySelector('source');
       if (src) src.addEventListener('error', markFailed);
-      videoEl.addEventListener('playing', function(){ state.playing = true; state.started = true; });
+      // autoplay 속성으로 브라우저가 먼저 재생을 시작해도, 이 장면이 안 보이면 즉시 멈춘다
+      videoEl.addEventListener('playing', function(){ state.playing = true; state.started = true; pauseIfHidden(); });
       videoEl.addEventListener('pause', function(){ state.playing = false; });
       videoEl.addEventListener('loadeddata', function(){
         try { videoEl.classList.add('loaded'); } catch (e) {}
+        pauseIfHidden();
       });
-      // iOS Safari 자동재생 차단(저전력 모드 등) → 첫 터치·키 입력에 재생 재시도
+      // iOS Safari 자동재생 차단(저전력 모드 등) → 첫 터치·키 입력에 재생 재시도 (이 장면이 보일 때만)
       ['pointerdown', 'touchstart', 'keydown'].forEach(function(ev){
         window.addEventListener(ev, function(){
-          if (!failed && videoEl && videoEl.paused) tryPlay();
+          if (!failed && videoEl && videoEl.paused && sceneEl && sceneEl.classList.contains('on')) tryPlay();
         }, { passive: true });
       });
       document.addEventListener('visibilitychange', function(){
         if (document.visibilityState === 'visible' && !failed && videoEl && videoEl.paused && sceneEl && sceneEl.classList.contains('on')) tryPlay();
       });
-      tryPlay();
+      // 이 장면이 현재 보일 때만 재생 시작 (다른 장면을 보는 동안 숨은 영상은 멈춰 둠 — enter()가 재생)
+      if (isShown()) tryPlay(); else pauseIfHidden();
       // 로드 실패(네트워크 오류·파일 없음)가 리스너 부착 전에 일어났어도 확실히 포스터로 폴백
       setTimeout(function(){
         if (!failed && videoEl && videoEl.networkState === 3) markFailed();
       }, 1200);
     }
-    function enter(){ tryPlay(); }
+    function enter(){
+      // 처음 보일 때 비로소 영상을 불러온다 (preload=none → auto). 숨은 동안 대역폭·디코더를 쓰지 않음
+      if (videoEl && !failed && videoEl.preload !== 'auto'){
+        try { videoEl.preload = 'auto'; } catch (e) {}
+      }
+      tryPlay();
+    }
     function leave(){
       // 다른 장면을 보는 동안에는 영상 재생을 멈춰 배터리·디코더를 아낀다 (포스터가 남음)
       try { if (videoEl && !videoEl.paused) videoEl.pause(); } catch (e) {}
