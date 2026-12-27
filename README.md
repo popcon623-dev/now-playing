@@ -70,7 +70,8 @@ Adele - Someone Like You
 
 - `index.html` — 다크 하이파이 UI · 자동 인식 엔진 · 설정 패널 · 전체화면 Now Playing
 - `clock.html` — 다크 + 웜골드 탁상시계 (큰 시간 숫자 · 날씨/미세먼지 · 야간 디밍 · 잔상 방지)
-- `ambient.html` — 오디오룸 스크린세이버 4종 (아날로그 VU 미터 · 진공관 인티앰프 빛 · 조용한 비 창문 · 장작불 불멍 · 시계 오버레이 · 마이크 반응 · `?scene=fire` 딥링크)
+- `ambient.html` — 오디오룸 스크린세이버 4종 (아날로그 VU 미터 · 진공관 명기 4종 빛 · 조용한 비 창문 · 장작불 불멍 · 시계 오버레이 · 마이크 반응 · `?scene=fire` 딥링크)
+  - 진공관 장면은 명기 4종 선택 필(`MC275 · 91E · ATM-300R · CS-600X`)로 전환합니다. McIntosh MC275(미러 크롬 + KT88 4관 + 12AX7/12AT7 7관 + 그린 언더글로우) · Western Electric 91E(샴페인 골드 + WE 300B 2관 + VU 미터) · Air Tight ATM-300R(건메탈 + 동 플레이트 + 300B 2관 + 바이어스 미터) · Leben CS-600X(월넛 우드 사이드 + 샴페인 패널 + EL34 4관 + 그린 파일럿 램프). 선택은 `localStorage` `np:tubeAmp`, 딥링크는 `?scene=tube&amp=mc275|we91e|atm300r|cs600x`.
 - `matcher.js` — 보유 컬렉션 79장 우선 매칭 엔진 (아티스트 별칭·앨범명·트랙리스트 유사도)
 - `collection-79.js` — 79건 메타데이터(`window.USER_COLLECTION`)
 - `covers/` — 79장 커버 이미지 (360×360 JPEG, `covers/<id>.jpg`)
