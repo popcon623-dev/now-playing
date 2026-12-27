@@ -71,12 +71,16 @@ Adele - Someone Like You
 - `index.html` — 다크 하이파이 UI · 자동 인식 엔진 · 설정 패널 · 전체화면 Now Playing
 - `clock.html` — 다크 + 웜골드 탁상시계 (큰 시간 숫자 · 날씨/미세먼지 · 야간 디밍 · 잔상 방지)
 - `calendar.html` — clock.html과 한 세트인 다크 + 웜골드 풀스크린 탁상 달력 (가로 100vw×100dvh 꽉 찬 7열 · 오늘 자동 강조(웜골드 배지+`오늘`) · 2026~2027 한국 법정 공휴일·대체공휴일 · 자정 자동 갱신 · ◀▶/스와이프 월 이동 · `t`/스페이스/`오늘`로 오늘 달 · Wake Lock · 잔상 방지)
-- `ambient.html` — 오디오룸 스크린세이버 4종 (아날로그 VU 미터 · 진공관 명기 4종 빛 · 조용한 비 창문 · 장작불 불멍 · 시계 오버레이 · 마이크 반응 · `?scene=fire` 딥링크)
-  - 불멍 장면은 1.4배 확대 + 느린 장작불 템포(불꽃 혀 주파수 40% · 숯 균열 45% · 불티 48%)에, 마이크 소리(저역·중역·고역)에 2배 크게 반응하고 문정동 실시간 바람(Open-Meteo, 10분마다)의 세기·방향에 따라 기울고 흔들립니다. 소리·바람이 없거나 API 실패 시에도 잔잔한 자율 호흡은 그대로.
+- `ambient.html` — 오디오룸 스크린세이버 7종 (아날로그 VU 미터 · 진공관 명기 4종 빛 · 조용한 비 창문 · 잉걸불 · 실사 불멍 · 턴테이블 · 오실로스코프 · 시계 오버레이 · 마이크 반응 · `?scene=ember|real-fire|turntable|scope` 딥링크, 옛 `?scene=fire`는 `ember`로 연결)
+  - **잉걸불(`ember`)** — 만화 같은 장작불을 대신한 추상 매크로 숯불·잉걸불 광원. 마이크 소리(저역·중역·고역)에 2배 크게 반응(빠른 어택·느린 릴리즈)하고, 조용할 땐 문정동 실시간 바람(Open-Meteo, 10분마다)의 세기·방향에 따라 불티와 빛이 흔들립니다. API 실패 시에도 잔잔한 자율 호흡은 그대로.
+  - **실사 불멍(`real-fire`)** — AI 영상 생성으로 만든 실사 모닥불(1280×720 · 24fps)을 크로스페이드 심리스 루프 9.25초로 다듬은 로컬 파일 `assets/real-fire.mp4`(무음 H.264 · 약 2.0MB)를 `object-fit: cover`로 화면 가득 재생. 재생이 막히거나 실패하면 `assets/real-fire-poster.jpg` 포스터로 폴백하고, 다른 장면을 보는 동안에는 재생을 멈춥니다.
+  - **턴테이블(`turntable`)** — 하이엔드 탑다운 LP: 월넛 플린스 · 다크 아노다이징 상판 · 33⅓ RPM 바이닐(그루브 · 스페큘러 하이라이트 · 스트로보 도트 · 크림/웜골드 센터 라벨) · 브러시드 알루미늄 톤암과 카트리지. 소리(마이크)가 들어오면 스트로보·앰비언트 글로우가 미묘하게 호흡합니다.
+  - **오실로스코프(`scope`)** — 순흑 OLED 배경 · 인광 그리드 위 웜골드 듀얼 트레이스. 마이크가 들어오면 실제 시간영역 파형(`getFloatTimeDomainData`, 트리거 정렬 · 오토 레인지 · 인광 잔상)을, 조용하거나 마이크가 꺼져 있으면 우아한 하모닉 대기 파형이 흐릅니다.
   - 진공관 장면은 명기 4종 선택 필(`MC275 · 91E · ATM-300R · CS-600X`)로 전환합니다. McIntosh MC275(미러 크롬 + KT88 4관 + 12AX7/12AT7 7관 + 그린 언더글로우) · Western Electric 91E(샴페인 골드 + WE 300B 2관 + VU 미터) · Air Tight ATM-300R(건메탈 + 동 플레이트 + 300B 2관 + 바이어스 미터) · Leben CS-600X(월넛 우드 사이드 + 샴페인 패널 + EL34 4관 + 그린 파일럿 램프). 선택은 `localStorage` `np:tubeAmp`, 딥링크는 `?scene=tube&amp=mc275|we91e|atm300r|cs600x`.
 - `matcher.js` — 보유 컬렉션 79장 우선 매칭 엔진 (아티스트 별칭·앨범명·트랙리스트 유사도)
 - `collection-79.js` — 79건 메타데이터(`window.USER_COLLECTION`)
 - `covers/` — 79장 커버 이미지 (360×360 JPEG, `covers/<id>.jpg`)
+- `assets/` — 실사 불멍 장면용 `real-fire.mp4`(1280×720 · 9.25s · 무음 · 2.05MB) · `real-fire-poster.jpg`(52KB)
 - `icons/` — 홈 화면 아이콘 (`apple-touch-icon.png` 180, `icon-192.png`, `icon-512.png` + 탁상시계용 `clock-*`, 스크린세이버용 `ambient-*`, 달력용 `calendar-*`)
 - `manifest.json` · `clock-manifest.json` · `ambient-manifest.json` · `calendar-manifest.json` — 페이지별 PWA 설정 (모두 `display: standalone`, 다크 테마)
 
