@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="ko" data-mode="" data-target="" data-override="">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>자동 전환 · 달력 ↔ 실사 불멍</title>
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#050504">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="자동 전환">
+<meta name="description" content="시간대별 자동 전환 풀스크린 화면 — 20:00~24:00 실사 불멍, 00:00~20:00 탁상 달력">
+<link rel="manifest" href="auto-manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/auto-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/auto-192.png">
+<style>
+/* ============================================================
+   자동 전환 — 달력(00:00~20:00) ↔ 실사 불멍(20:00~24:00)
+   두 풀스크린 페이지를 iframe 크로스페이드(0.8s opacity)로 전환
+   100vw × 100dvh · 여백 0 · 스크롤 0 · 외부 요청 0
+   ============================================================ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{
+  width:100%; height:100%; height:100dvh;
+  background:#050504; overflow:hidden; overscroll-behavior:none;
+  -webkit-text-size-adjust:100%;
+}
+body{
+  font-family:'Inter','Noto Sans KR',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  color:#f4ede2; -webkit-font-smoothing:antialiased; text-rendering:geometricPrecision;
+  font-kerning:normal; -webkit-user-select:none; user-select:none;
+  -webkit-tap-highlight-color:transparent; touch-action:manipulation;
+}
+button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -webkit-tap-highlight-color:transparent}
+
+/* ---------- 전체화면 래퍼 ---------- */
+#stage{
+  position:fixed; inset:0; left:0; top:0;
+  width:100vw; height:100vh; height:100dvh;
+  overflow:hidden; background:#050504; isolation:isolate;
+}
+.frame{
+  position:absolute; inset:0; left:0; top:0;
+  width:100%; height:100%; display:block; border:0;
+  background:#050504;
+  opacity:0; visibility:hidden; pointer-events:none; z-index:1;
+  transition:opacity .8s cubic-bezier(.4,0,.2,1), visibility 0s linear .8s;
+  will-change:opacity;
+}
+.frame.visible{visibility:visible; transition:opacity .8s cubic-bezier(.4,0,.2,1), visibility 0s linear 0s}
+.frame.on{opacity:1; pointer-events:auto}
+.frame.preparing{z-index:3}
+.frame.leaving{pointer-events:none}
+.frame.instant{transition:none !important}
+
+/* ---------- 자동 숨김 필 바 (자동 · 달력 · 실사 불멍 · 전체화면) ---------- */
+#bar{
+  position:fixed; z-index:40; left:50%;
+  bottom:max(clamp(14px,2.4vh,30px), env(safe-area-inset-bottom,0px));
+  transform:translate3d(-50%,16px,0) scale(.985);
+  display:flex; align-items:center; gap:2px;
+  padding:6px; border-radius:999px; max-width:calc(100vw - 16px);
+  background:rgba(15,13,11,.58);
+  border:1px solid rgba(230,194,122,.20);
+  -webkit-backdrop-filter:blur(22px) saturate(1.3);
+  backdrop-filter:blur(22px) saturate(1.3);
+  box-shadow:0 14px 44px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,236,205,.07);
+  opacity:0; visibility:hidden; pointer-events:none; white-space:nowrap;
+  overflow-x:auto; overflow-y:hidden; scrollbar-width:none; -ms-overflow-style:none;
+  -webkit-overflow-scrolling:touch; touch-action:pan-x;
+  transition:opacity .35s ease, transform .45s cubic-bezier(.2,.8,.2,1), visibility 0s linear .35s;
+}
+#bar::-webkit-scrollbar{display:none}
+#bar.show{
+  opacity:1; visibility:visible; pointer-events:auto;
+  transform:translate3d(-50%,0,0) scale(1);
+  transition:opacity .35s ease, transform .45s cubic-bezier(.2,.8,.2,1), visibility 0s linear 0s;
+}
+.pbtn{
+  display:inline-flex; align-items:center; gap:7px; flex:none;
+  height:clamp(36px,4.4vh,42px); padding:0 clamp(10px,1.15vw,15px); border-radius:999px;
+  font-size:clamp(12px,1.02vw,13.5px); font-weight:500; letter-spacing:.01em;
+  color:rgba(244,237,226,.62);
+  transition:background .22s ease, color .22s ease, box-shadow .22s ease, transform .1s ease;
+  touch-action:manipulation; white-space:nowrap;
+}
+.pbtn:hover{color:#f4ede2; background:rgba(230,194,122,.07)}
+.pbtn:active{transform:scale(.97)}
+.pbtn.on{
+  color:#f6e3c4; background:rgba(230,194,122,.15);
+  box-shadow:inset 0 0 0 1px rgba(230,194,122,.32), 0 2px 14px rgba(230,194,122,.10);
+}
+.pbtn svg{width:15px; height:15px; flex:none; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; opacity:.9}
+.pbtn[hidden]{display:none !important}
+.psep{flex:none; width:1px; height:18px; margin:0 3px; background:rgba(230,194,122,.18)}
+@media (max-width:520px){
+  .pbtn{padding:0 9px; font-size:12px; gap:5px}
+  .pbtn svg{width:14px; height:14px}
+}
+</style>
+</head>
+<body>
+<div id="stage" aria-label="자동 전환 화면">
+  <iframe id="frame-cal" class="frame" title="탁상 달력" allow="fullscreen; screen-wake-lock" tabindex="-1"></iframe>
+  <iframe id="frame-fire" class="frame" title="실사 불멍" allow="autoplay; fullscreen; screen-wake-lock; microphone 'none'" tabindex="-1"></iframe>
+</div>
+<div id="bar" role="toolbar" aria-label="자동 전환 제어" aria-hidden="true" inert>
+  <button type="button" class="pbtn on" data-act="auto" aria-pressed="true" title="시간표대로 자동 전환 (20:00~24:00 실사 불멍)">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4.2v4.2h-4.2"/><path d="M12 8.2V12l2.7 1.7"/></svg>
+    <span>자동 (20~24 불멍)</span>
+  </button>
+  <span class="psep" aria-hidden="true"></span>
+  <button type="button" class="pbtn" data-act="calendar" aria-pressed="false" title="달력 화면 보기">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.2" y="5" width="17.6" height="15.6" rx="3"/><path d="M3.2 9.8h17.6M8 2.8V6M16 2.8V6"/><path d="M7.6 13.6h2.2M11 13.6h2.2M14.4 13.6h2.2M7.6 17h2.2M11 17h2.2"/></svg>
+    <span>달력</span>
+  </button>
+  <button type="button" class="pbtn" data-act="fire" aria-pressed="false" title="실사 불멍 화면 보기">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2c3.1 4 5.4 6.7 5.4 9.9a5.4 5.4 0 0 1-10.8 0c0-3.2 2.3-5.9 5.4-9.9Z"/><path d="M12 20.3a2.7 2.7 0 0 1-1.5-4.9c.9-.7 1.5-1.5 1.5-2.6.9 1 1.6 2 1.6 3.5a2.7 2.7 0 0 1-1.6 4Z"/></svg>
+    <span>실사 불멍</span>
+  </button>
+  <span class="psep" aria-hidden="true"></span>
+  <button type="button" class="pbtn" data-act="fs" aria-pressed="false" aria-label="전체화면으로 열기 (주소창 숨김)" title="전체화면">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 9.2V4.2h5M19.8 9.2V4.2h-5M4.2 14.8v5h5M19.8 14.8v5h-5"/></svg>
+    <span id="fsLabel">전체화면</span>
+  </button>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  /* ============================================================
+     설정 · DOM
+     ============================================================ */
+  var $ = function(id){ return document.getElementById(id); };
+  var stage = $('stage');
+  var calFrame = $('frame-cal');
+  var fireFrame = $('frame-fire');
+  var bar = $('bar');
+  var autoBtn = bar.querySelector('.pbtn[data-act="auto"]');
+  var calBtn = bar.querySelector('.pbtn[data-act="calendar"]');
+  var fireBtn = bar.querySelector('.pbtn[data-act="fire"]');
+  var fsBtn = bar.querySelector('.pbtn[data-act="fs"]');
+  var fsLabel = $('fsLabel');
+
+  var CAL_SRC = 'calendar.html';
+  var FIRE_SRC = 'ambient.html?scene=real-fire';
+  var FADE_MS = 800;          // 크로스페이드 0.8s opacity
+  var BAR_MS = 3000;          // 필 바 자동 숨김 3초
+  var CORNER_PX = 110;        // 모서리 터치 영역
+  var CHECK_MS = 10000;       // 10초마다 시간표 체크
+  var NIGHT_START = 20;       // 20:00 <= hour < 24:00 → 실사 불멍
+  var NIGHT_END = 24;
+
+  /* ============================================================
+     시각 (기기 로컬 시각 기준) — ?hour=21 · ?hour=10 · ?hour=19:59:58
+     ============================================================ */
+  var simHour = null;
+
+  function norm(h){ h = h % 24; if (h < 0) h += 24; return h; }
+  function parseHourParam(v){
+    if (v === null || v === undefined || v === '') return null;
+    if (typeof v === 'number'){ return isFinite(v) ? norm(v) : null; }
+    var s = String(v).trim();
+    var m = /^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?$/.exec(s);
+    if (m){
+      var hh = +m[1], mm = +m[2], ss = m[3] ? +m[3] : 0, fr = m[4] ? +('0.' + m[4]) : 0;
+      return norm(hh + mm / 60 + ss / 3600 + fr / 3600);
+    }
+    m = /^(\d{1,2}(?:\.\d+)?)$/.exec(s);
+    if (m) return norm(parseFloat(m[1]));
+    return null;
+  }
+  function liveHour(){
+    var d = new Date();
+    return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600 + d.getMilliseconds() / 3600000;
+  }
+  function currentHour(){ return simHour === null ? liveHour() : simHour; }
+  function targetFor(h){ return (h >= NIGHT_START && h < NIGHT_END) ? 'fire' : 'calendar'; }
+
+  try {
+    var hq = /[?&]hour=([^&#]+)/.exec(location.search || '');
+    if (hq){ var hv = parseHourParam(decodeURIComponent(hq[1])); if (hv !== null) simHour = hv; }
+  } catch (e) {}
+
+  /* ============================================================
+     상태
+     ============================================================ */
+  var state = { mode: null, target: null, override: null, overrideAt: null, transitioning: false };
+  var transSeq = 0;
+  var calLoaded = false, fireLoaded = false;
+  var calWatch = null, fireWatch = null;
+  var boundaryTimer = null;
+  var wakeLock = null, wakeLockCalls = 0;
+
+  function updateAttrs(){
+    var root = document.documentElement;
+    root.setAttribute('data-mode', state.mode || '');
+    root.setAttribute('data-target', state.target || '');
+    root.setAttribute('data-override', state.override || '');
+    stage.setAttribute('data-mode', state.mode || '');
+    stage.setAttribute('data-transitioning', state.transitioning ? '1' : '0');
+    var auto = !state.override;
+    autoBtn.classList.toggle('on', auto);
+    autoBtn.setAttribute('aria-pressed', auto ? 'true' : 'false');
+    calBtn.classList.toggle('on', state.override === 'calendar');
+    calBtn.setAttribute('aria-pressed', state.override === 'calendar' ? 'true' : 'false');
+    fireBtn.classList.toggle('on', state.override === 'fire');
+    fireBtn.setAttribute('aria-pressed', state.override === 'fire' ? 'true' : 'false');
+  }
+
+  /* ============================================================
+     iframe 문서 훅 (같은 출처)
+     — auto 필 바 하나만 보이도록 내부 페이지의 자체 HUD·전체화면 버튼은 숨기고,
+       포인터 이동 / 모서리 터치를 부모의 3초 필 바에 전달한다.
+     ============================================================ */
+  function injectStyle(doc, css){
+    if (!doc || doc.__autoStyle) return;
+    try {
+      var st = doc.createElement('style');
+      st.setAttribute('data-auto', '1');
+      st.textContent = css;
+      (doc.head || doc.documentElement).appendChild(st);
+      doc.__autoStyle = st;
+    } catch (e) {}
+  }
+
+  function hookCalendarDoc(doc){
+    if (!doc || doc.__autoHooked) return;
+    doc.__autoHooked = true;
+    injectStyle(doc, '#fsBtn{display:none!important}');   // 전체화면은 auto 필 바가 wrappers 단위로 제어
+    try {
+      doc.addEventListener('pointermove', function(e){
+        if (e.pointerType === 'mouse' || !e.pointerType) bumpBar();
+      }, true);
+      doc.addEventListener('pointerdown', function(e){
+        if (isCorner(e.clientX, e.clientY)) bumpBar();
+      }, true);
+    } catch (e) {}
+  }
+
+  function hookFireDoc(doc){
+    if (!doc || doc.__autoHooked) return;
+    doc.__autoHooked = true;
+    // 실사 불멍 화면은 풀스크린 그대로. ambient 자체 HUD(장면 버튼)·토스트는 숨긴다.
+    injectStyle(doc, '#hud,#ampBar,#toast{display:none!important}');
+    try {
+      var w = doc.defaultView;
+      ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'mousedown', 'click', 'keydown', 'keyup', 'keypress'].forEach(function(t){
+        doc.addEventListener(t, function(e){
+          if (t === 'pointermove'){
+            if (e.pointerType === 'mouse' || !e.pointerType) bumpBar();
+          } else if (t === 'pointerdown'){
+            if (isCorner(e.clientX, e.clientY)) bumpBar();
+            // 첫 터치에 영상 자동재생이 막혀 있으면 재시도 (ambient 의 장면 넘김 스와이프·방향키는 차단)
+            try { if (w && w.__ambientRealFire && w.__ambientRealFire.retry) w.__ambientRealFire.retry(); } catch (err) {}
+          }
+          e.stopPropagation();
+        }, true);
+      });
+    } catch (e) {}
+  }
+
+  function earlyWatch(frame, docReady, hook, alive){
+    var iv = setInterval(function(){
+      if (!alive()){ clearInterval(iv); return; }
+      var d = null;
+      try { d = frame.contentDocument; } catch (e) {}
+      if (d && d.documentElement && docReady(d)){
+        hook(d);
+        clearInterval(iv);
+      }
+    }, 15);
+    return iv;
+  }
+
+  /* ============================================================
+     준비 상태 확인
+     ============================================================ */
+  function calIsReady(){
+    try {
+      var d = calFrame.contentDocument;
+      if (!calLoaded || !d || !d.getElementById) return false;
+      var cal = d.getElementById('cal');
+      return !!(cal && cal.children.length > 0);
+    } catch (e) { return false; }
+  }
+  function fireIsReady(){
+    try {
+      var d = fireFrame.contentDocument;
+      if (!fireLoaded || !d || !d.getElementById) return false;
+      var sc = d.getElementById('scene-real-fire');
+      if (!sc || !sc.classList.contains('on')) return false;
+      var poster = d.getElementById('rfPoster'), vid = d.getElementById('rfVideo');
+      var posterOk = !!(poster && poster.complete && poster.naturalWidth > 0);
+      var videoOk = !!(vid && vid.readyState >= 2);
+      return posterOk || videoOk;
+    } catch (e) { return false; }
+  }
+
+  /* ============================================================
+     iframe 로드 · 언로드
+     ============================================================ */
+  function loadCalendar(){
+    if (calLoaded) return;
+    calLoaded = true;
+    calFrame.addEventListener('load', onCalLoad);
+    calFrame.src = CAL_SRC;
+    if (calWatch) clearInterval(calWatch);
+    calWatch = earlyWatch(calFrame, function(d){ return !!d.getElementById('cal'); }, hookCalendarDoc, function(){ return calLoaded; });
+  }
+  function onCalLoad(){
+    if (!calLoaded) return;
+    try { hookCalendarDoc(calFrame.contentDocument); } catch (e) {}
+  }
+
+  /* 실사 불멍 iframe 은 마이크가 필요 없다(영상 루프). ambient.html 은 시작 시
+     localStorage 의 mic 설정(기본 true)으로 마이크를 요청하므로, iframe 이 설정을
+     읽는 아주 짧은 순간에만 mic:false 로 바꿔 두고 로드가 끝나면 원래 값을 그대로
+     복원한다 — 마이크 권한 팝업·콘솔 에러 없이 깔끔하게 불멍만 재생. */
+  var AMB_STORE = 'ambient:settings:v1';
+  var ambRawSaved = null, ambGuardOn = false, ambRestoreTimer = null;
+  function guardAmbientMicOff(){
+    if (ambGuardOn) return;
+    try {
+      var raw = localStorage.getItem(AMB_STORE);
+      ambRawSaved = raw;
+      var obj = {};
+      if (raw){ try { obj = JSON.parse(raw) || {}; } catch (e) { obj = {}; } }
+      if (!obj || typeof obj !== 'object') obj = {};
+      obj.mic = false;
+      localStorage.setItem(AMB_STORE, JSON.stringify(obj));
+      ambGuardOn = true;
+    } catch (e) { ambGuardOn = false; }
+  }
+  function restoreAmbientSettings(){
+    if (!ambGuardOn) return;
+    ambGuardOn = false;
+    if (ambRestoreTimer){ clearTimeout(ambRestoreTimer); ambRestoreTimer = null; }
+    try {
+      if (ambRawSaved === null) localStorage.removeItem(AMB_STORE);
+      else localStorage.setItem(AMB_STORE, ambRawSaved);
+    } catch (e) {}
+    ambRawSaved = null;
+  }
+
+  function startFire(){
+    if (fireLoaded) return;
+    fireLoaded = true;
+    guardAmbientMicOff();
+    fireFrame.addEventListener('load', onFireLoad);
+    fireFrame.src = FIRE_SRC;
+    if (ambRestoreTimer) clearTimeout(ambRestoreTimer);
+    ambRestoreTimer = setTimeout(restoreAmbientSettings, 4000);   // 로드가 지연돼도 원래 설정은 반드시 복원
+    if (fireWatch) clearInterval(fireWatch);
+    fireWatch = earlyWatch(fireFrame, function(d){ return !!d.getElementById('hud'); }, hookFireDoc, function(){ return fireLoaded; });
+  }
+  function onFireLoad(){
+    restoreAmbientSettings();       // ambient 스크립트가 설정을 읽은 뒤
+    if (!fireLoaded) return;
+    try { hookFireDoc(fireFrame.contentDocument); } catch (e) {}
+  }
+  function unloadFire(){
+    if (!fireLoaded) return;
+    fireLoaded = false;
+    restoreAmbientSettings();
+    if (fireWatch){ clearInterval(fireWatch); fireWatch = null; }
+    fireFrame.removeEventListener('load', onFireLoad);
+    try { if (fireFrame.contentWindow) fireFrame.contentWindow.stop(); } catch (e) {}
+    fireFrame.src = 'about:blank';   // 비활성 동안 영상 디코딩·트래픽 0
+  }
+
+  /* ============================================================
+     화면 전환 (0.8s opacity 크로스페이드)
+     — 새 화면은 위 레이어에서 0 → 1 로 페이드 인, 이전 화면은 그 아래에 그대로 남아
+       어두운 끊김 없이 덮였다가, 페이드가 끝나면 정리(불멍 iframe 은 언로드).
+     ============================================================ */
+  function hideFrame(f){
+    f.classList.add('instant');
+    f.classList.remove('on', 'visible', 'preparing', 'leaving');
+    f.style.zIndex = '';
+    void f.offsetWidth;
+    f.classList.remove('instant');
+  }
+
+  function settle(){
+    // 진행 중인 전환을 즉시 목표 상태로 마무리
+    var keep = state.mode === 'fire' ? fireFrame : (state.mode === 'calendar' ? calFrame : null);
+    [calFrame, fireFrame].forEach(function(f){
+      if (f === keep){
+        f.classList.remove('preparing', 'leaving');
+        f.classList.add('visible', 'on');
+        f.style.zIndex = '';
+      } else {
+        hideFrame(f);
+      }
+    });
+    if (state.mode !== 'fire') unloadFire();
+    state.transitioning = false;
+  }
+
+  function waitReady(mode, token, cb){
+    var check = mode === 'fire' ? fireIsReady : calIsReady;
+    if (check()){ cb(); return; }
+    var done = false;
+    function end(){
+      if (done) return; done = true;
+      clearInterval(iv); clearTimeout(to);
+      if (token === transSeq) cb();
+    }
+    var iv = setInterval(function(){
+      if (token !== transSeq){ clearInterval(iv); clearTimeout(to); return; }
+      if (check()) end();
+    }, 40);
+    var to = setTimeout(end, 1800);   // 폰트·이미지가 늦어도 전환은 최대 1.8초 안에
+  }
+
+  function show(mode){
+    if (mode === state.mode && !state.transitioning) return;
+    var token = ++transSeq;
+    settle();
+    if (mode === state.mode) return;
+    var inF = mode === 'fire' ? fireFrame : calFrame;
+    var outF = state.mode === 'fire' ? fireFrame : (state.mode === 'calendar' ? calFrame : null);
+    state.mode = mode;
+    state.transitioning = true;
+    updateAttrs();
+
+    if (outF) outF.classList.add('leaving');
+    inF.classList.add('preparing');
+    inF.classList.add('visible');
+    void inF.offsetWidth;   // opacity 0 상태를 먼저 반영
+
+    if (mode === 'calendar' && !calLoaded) loadCalendar();
+    if (mode === 'fire' && !fireLoaded) startFire();
+
+    waitReady(mode, token, function(){
+      if (token !== transSeq) return;
+      inF.classList.add('on');   // 0 → 1 페이드 인 (0.8s)
+      var finished = false;
+      function finish(){
+        if (finished) return; finished = true;
+        if (token !== transSeq) return;
+        inF.removeEventListener('transitionend', onEnd);
+        inF.classList.remove('preparing');
+        inF.style.zIndex = '';
+        if (outF){
+          outF.classList.remove('leaving');
+          hideFrame(outF);
+          if (outF === fireFrame) unloadFire();
+        }
+        state.transitioning = false;
+        updateAttrs();
+      }
+      function onEnd(e){
+        if (e.target === inF && e.propertyName === 'opacity') finish();
+      }
+      inF.addEventListener('transitionend', onEnd);
+      setTimeout(finish, FADE_MS + 140);
+    });
+  }
+
+  /* ============================================================
+     시간표 평가 · 경계 타이머 · 10초 체크 · 복귀 시 즉시 체크
+     ============================================================ */
+  function evaluate(){
+    var h = currentHour();
+    var scheduled = targetFor(h);
+    // 수동 임시 전환은 시간표가 바뀌는 순간(20:00 / 00:00) 자동으로 해제
+    if (state.override && state.overrideAt !== scheduled) state.override = null;
+    state.target = scheduled;
+    var want = state.override || scheduled;
+    if (want !== state.mode) show(want);
+    updateAttrs();
+    scheduleBoundary();
+  }
+
+  function msToNextBoundary(){
+    var n = new Date();
+    var next = new Date(n.getFullYear(), n.getMonth(), n.getDate(), NIGHT_START, 0, 0, 0); // 오늘 20:00
+    if (next.getTime() <= n.getTime()){
+      next = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 0, 0);          // 내일 00:00
+    }
+    return next.getTime() - n.getTime();
+  }
+  function scheduleBoundary(){
+    if (boundaryTimer){ clearTimeout(boundaryTimer); boundaryTimer = null; }
+    if (simHour !== null) return;
+    var ms = msToNextBoundary();
+    boundaryTimer = setTimeout(function(){
+      boundaryTimer = null;
+      evaluate();
+    }, Math.max(30, ms + 20));
+  }
+
+  setInterval(function(){ evaluate(); }, CHECK_MS);
+  document.addEventListener('visibilitychange', function(){
+    if (document.visibilityState === 'visible'){ evaluate(); ensureWakeLock(); }
+  });
+
+  /* ============================================================
+     수동 임시 제어 필 바
+     ============================================================ */
+  var barTimer = null;
+  function bumpBar(){
+    if (!bar.classList.contains('show')){
+      bar.classList.add('show');
+      bar.removeAttribute('aria-hidden');
+      try { bar.inert = false; } catch (e) {}
+    }
+    clearTimeout(barTimer);
+    barTimer = setTimeout(hideBar, BAR_MS);
+  }
+  function hideBar(){
+    if (barTimer){ clearTimeout(barTimer); barTimer = null; }
+    bar.classList.remove('show');
+    bar.setAttribute('aria-hidden', 'true');
+    try { bar.inert = true; } catch (e) {}
+  }
+  function isCorner(x, y){
+    var w = window.innerWidth, h = window.innerHeight;
+    return (x <= CORNER_PX || x >= w - CORNER_PX) && (y <= CORNER_PX || y >= h - CORNER_PX);
+  }
+
+  window.addEventListener('pointermove', function(e){
+    if (e.pointerType === 'mouse' || !e.pointerType) bumpBar();
+  }, { passive: true });
+  window.addEventListener('pointerdown', function(e){
+    if (isCorner(e.clientX, e.clientY)) bumpBar();
+    ensureWakeLock();
+  }, { passive: true, capture: true });
+  bar.addEventListener('pointermove', function(){ bumpBar(); }, { passive: true });
+  bar.addEventListener('pointerdown', function(e){ e.stopPropagation(); bumpBar(); });
+
+  function setOverride(m){
+    state.override = (m === 'calendar' || m === 'fire') ? m : null;
+    state.overrideAt = state.override ? targetFor(currentHour()) : null;
+    evaluate();
+  }
+  autoBtn.addEventListener('click', function(e){ e.stopPropagation(); setOverride(null); bumpBar(); });
+  calBtn.addEventListener('click', function(e){ e.stopPropagation(); setOverride('calendar'); bumpBar(); });
+  fireBtn.addEventListener('click', function(e){ e.stopPropagation(); setOverride('fire'); bumpBar(); });
+  fsBtn.addEventListener('click', function(e){ e.stopPropagation(); toggleFullscreen(); bumpBar(); });
+
+  /* ============================================================
+     전체화면 토글 (홈 화면 앱에서는 이미 전체화면 → 버튼 숨김)
+     ============================================================ */
+  var fsStandalone = (window.navigator.standalone === true)
+    || (window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches));
+  function fsEl(){ return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function syncFsUI(){
+    if (fsStandalone){ fsBtn.hidden = true; return; }
+    var on = !!fsEl();
+    fsBtn.hidden = false;
+    fsBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    fsBtn.setAttribute('aria-label', on ? '전체화면 종료' : '전체화면으로 열기 (주소창 숨김)');
+    if (fsLabel) fsLabel.textContent = on ? '전체화면 종료' : '전체화면';
+  }
+  function toggleFullscreen(){
+    if (fsEl()){
+      var ex = document.exitFullscreen || document.webkitExitFullscreen;
+      if (ex){ try { var p = ex.call(document); if (p && p.catch) p.catch(function(){}); } catch (e) {} }
+      return;
+    }
+    var el = document.documentElement;
+    var req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!req) return;
+    try {
+      var pr = req.call(el);
+      if (pr && pr.then) pr.then(syncFsUI).catch(function(){ setTimeout(syncFsUI, 150); });
+      else setTimeout(syncFsUI, 150);
+    } catch (e) {}
+  }
+  document.addEventListener('fullscreenchange', syncFsUI);
+  document.addEventListener('webkitfullscreenchange', syncFsUI);
+
+  /* ============================================================
+     화면 꺼짐 방지 (Wake Lock)
+     ============================================================ */
+  function ensureWakeLock(){
+    try {
+      if (!('wakeLock' in navigator) || wakeLock) return;
+      wakeLockCalls++;
+      navigator.wakeLock.request('screen').then(function(sentinel){
+        wakeLock = sentinel;
+        sentinel.addEventListener('release', function(){ wakeLock = null; });
+      }).catch(function(){});
+    } catch (e) {}
+  }
+
+  /* ============================================================
+     테스트 · 검증 훅
+     ?hour=21 · ?hour=10 · ?hour=19:59:58
+     window.__auto.setSimulatedHour('20:00:02') · setSimulatedHour(20.5) · setSimulatedHour(null)
+     ============================================================ */
+  window.__auto = {
+    version: '1.0',
+    getState: function(){
+      return {
+        mode: state.mode,
+        target: state.target,
+        override: state.override,
+        hour: +currentHour().toFixed(6),
+        simHour: simHour,
+        transitioning: state.transitioning,
+        fireLoaded: fireLoaded,
+        calLoaded: calLoaded,
+        calReady: calIsReady(),
+        fireReady: fireIsReady(),
+        fireSrc: fireFrame.getAttribute('src') || '',
+        calSrc: calFrame.getAttribute('src') || '',
+        barVisible: bar.classList.contains('show'),
+        wakeLockCalls: wakeLockCalls,
+        fullscreen: !!fsEl()
+      };
+    },
+    setSimulatedHour: function(v){
+      simHour = (v === null || v === undefined || v === '') ? null : parseHourParam(v);
+      evaluate();
+      return window.__auto.getState();
+    },
+    setOverride: function(m){
+      setOverride(m === 'calendar' || m === 'fire' ? m : null);
+      return window.__auto.getState();
+    },
+    targetFor: targetFor,
+    showBar: bumpBar,
+    hideBar: hideBar
+  };
+
+  /* ============================================================
+     시작
+     ============================================================ */
+  window.addEventListener('pagehide', restoreAmbientSettings);
+  hideBar();
+  syncFsUI();
+  ensureWakeLock();
+  loadCalendar();   // 달력은 가벼우므로 항상 상주(자정 00:00 전환 순간 즉시 페이드 인)
+  evaluate();
+})();
+</script>
+</body>
+</html>
