@@ -3639,31 +3639,48 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
       c.restore();
     }
 
-    /* ---------- 기하: 플래터 중심 C · 반지름 PR · 톤암 피벗 P · 침끝 S ---------- */
+    /* ---------- 기하: 플래터 중심 C · 반지름 PR · 톤암 피벗 P · 침끝 S ----------
+       실제 턴테이블(테크닉스 SL-1200 계열) 표준 배치를 그대로 따른다.
+       · 피벗은 플래터 우측 상단(2시 방향) 플린스 위 — 스핀들에서 1.30PR (215mm / 166mm 비율)
+       · 유효 길이(피벗→침끝) 1.39PR (230mm 비율) → 오버행 0.09PR
+       · 침끝은 우측 아래(4~5시 방향) 중간 그루브(반지름 0.72PR)에 놓이고,
+         헤드셸 축은 반지름이 아니라 그루브의 접선(시계 방향 진행선)과 일치한다 (오프셋 앵글 ≈ 22°) */
     function computeGeo(){
       var W = R.W, H = R.H, M = Math.min(W, H);
       var land = W >= H * 1.08;
-      var PR, C, P;
+      var PR, C;
       if (land){
-        PR = Math.min(H * 0.462, W * 0.40);
-        C = { x: W * 0.565, y: H * 0.50 };
-        P = { x: C.x - PR * 0.94, y: C.y + PR * 0.78 };
+        PR = Math.min(H * 0.445, W * 0.395);
+        C = { x: W * 0.462, y: H * 0.505 };
       } else {
-        PR = Math.min(W * 0.455, H * 0.36);
-        C = { x: W * 0.52, y: H * 0.43 };
-        P = { x: C.x - PR * 0.80, y: C.y + PR * 0.86 };
+        PR = Math.min(W * 0.372, H * 0.335);
+        C = { x: W * 0.420, y: H * 0.470 };
       }
-      var dx = C.x - P.x, dy = C.y - P.y, dist = Math.sqrt(dx * dx + dy * dy);
-      var ux = dx / dist, uy = dy / dist;
-      var armLen = dist - PR * 0.60;                 // 침끝이 반지름 0.60PR 그루브에 닿음
-      var S = { x: P.x + ux * armLen, y: P.y + uy * armLen };
-      var armAngle = Math.atan2(S.y - P.y, S.x - P.x);
-      var hsAngle = armAngle + 0.42;                 // 헤드셸 오프셋 각
-      var hx = Math.cos(hsAngle), hy = Math.sin(hsAngle);
-      var E = { x: S.x - hx * PR * 0.145, y: S.y - hy * PR * 0.145 };
+      var phiP = -28 * Math.PI / 180;              // 중심에서 본 피벗 방향 (화면 y 아래 → 2시 방향)
+      var d = PR * 1.30;                           // 스핀들 → 피벗
+      var L = PR * 1.39;                           // 유효 길이 (피벗 → 침끝)
+      var P = { x: C.x + Math.cos(phiP) * d, y: C.y + Math.sin(phiP) * d };
+      var rS = PR * 0.72;                          // 침끝이 놓이는 그루브 반지름 (중간~바깥 트랙)
+      var cosC = Math.max(-1, Math.min(1, (d * d + rS * rS - L * L) / (2 * d * rS)));
+      var thetaC = Math.acos(cosC);                // 중심에서 본 피벗-침끝 사이의 각 (삼각형 C-P-S 의 C 각)
+      var phiS = phiP + thetaC;                    // 중심에서 본 침끝 방향 (4~5시)
+      var S = { x: C.x + Math.cos(phiS) * rS, y: C.y + Math.sin(phiS) * rS };
+      var armAngle = Math.atan2(S.y - P.y, S.x - P.x);   // 피벗 → 침끝 (반지름 방향과 다름)
+      var hsAngle = phiS + Math.PI / 2;            // 그루브 접선 방향 (LP 시계 방향 회전 → 침끝 진행선)
+      var hl = PR * 0.145;                         // 헤드셸 길이 (연결 칼라 → 침끝)
+      var tipX = hl - PR * 0.002;
+      var E = { x: S.x - Math.cos(hsAngle) * tipX, y: S.y - Math.sin(hsAngle) * tipX };
+      var tubeAngle = Math.atan2(E.y - P.y, E.x - P.x);  // 암 튜브 축 (피벗 → 헤드셸 연결부)
+      var offsetDeg = (hsAngle - tubeAngle) * 180 / Math.PI;   // 헤드셸 오프셋 앵글
+      // 암 레스트 (파킹 위치 — 플레이 중엔 암이 비켜 있음): 플래터 바깥 우측 플린스
+      var parkAng = tubeAngle - 0.55;
+      var rest = { x: P.x + Math.cos(parkAng) * L * 0.85, y: P.y + Math.sin(parkAng) * L * 0.85 };
+      var cwR = PR * 0.050, cwX = -PR * 0.275, cwLen = PR * 0.175;   // 카운터웨이트
       return {
-        W: W, H: H, M: M, PR: PR, C: C, P: P, S: S, E: E,
-        ux: ux, uy: uy, nx: uy, ny: -ux, armAngle: armAngle, hsAngle: hsAngle, armLen: armLen, land: land
+        W: W, H: H, M: M, PR: PR, C: C, P: P, S: S, E: E, rest: rest, hl: hl, tipX: tipX,
+        phiP: phiP, phiS: phiS, rS: rS, armAngle: armAngle, tubeAngle: tubeAngle, hsAngle: hsAngle,
+        offsetDeg: offsetDeg, armLen: L, pivotDist: d, land: land,
+        cwR: cwR, cwX: cwX, cwLen: cwLen
       };
     }
 
@@ -3734,9 +3751,33 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
       c.restore();
     }
     function drawTonearm(c){
-      var PR = G.PR, P = G.P, S = G.S, E = G.E, ux = G.ux, uy = G.uy, nx = G.nx, ny = G.ny;
-      var distPS = Math.sqrt((E.x - P.x) * (E.x - P.x) + (E.y - P.y) * (E.y - P.y));
+      var PR = G.PR, P = G.P, S = G.S, E = G.E;
+      var tubeAng = G.tubeAngle, hsAng = G.hsAngle, hl = G.hl, hw = PR * 0.066;
+      var tx = Math.cos(tubeAng), ty = Math.sin(tubeAng);
+      var nx = -ty, ny = tx;                       // 튜브 왼쪽(좌상단 빛을 받는 쪽) 법선
+      var cwR = G.cwR, cwX = G.cwX, cwLen = G.cwLen;
       var i;
+
+      // --- 톤암·헤드셸·카운터웨이트가 바이닐과 플린스 위로 떨어뜨리는 부드러운 드롭 섀도우
+      //     (고정 키라이트가 좌상단 10~11시 → 그림자는 우하단으로 길게)
+      c.save();
+      c.translate(PR * 0.048, PR * 0.034);
+      c.fillStyle = 'rgba(0,0,0,0.46)';
+      c.strokeStyle = 'rgba(0,0,0,0.46)';
+      c.shadowColor = 'rgba(0,0,0,0.55)';
+      c.shadowBlur = PR * 0.045;
+      c.lineCap = 'round';
+      c.lineWidth = PR * 0.026;
+      c.beginPath(); c.moveTo(P.x, P.y); c.lineTo(E.x, E.y); c.stroke();
+      c.save();
+      c.translate(E.x, E.y); c.rotate(hsAng);
+      rr(c, 0, -hw / 2, G.tipX, hw, PR * 0.013); c.fill();
+      c.restore();
+      c.save();
+      c.translate(P.x, P.y); c.rotate(tubeAng);
+      rr(c, cwX, -cwR, cwLen, cwR * 2, cwR * 0.55); c.fill();
+      c.restore();
+      c.restore();
 
       // --- 암 보드 (브러시드 알루미늄 원판)
       c.save();
@@ -3757,49 +3798,56 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
         drawScrew(c, P.x + o[0] * PR, P.y + o[1] * PR, PR * 0.008, rnd() * TAU);
       });
 
-      // --- 카운터웨이트 (피벗 뒤쪽)
+      // --- 카운터웨이트 (피벗 뒤쪽 — 암 튜브 축을 따라 뒤로)
       c.save();
       c.translate(P.x, P.y);
-      c.rotate(Math.atan2(uy, ux));                 // 로컬 +x = 톤암 축(침끝 방향)
-      var cwR = PR * 0.050, cwX = -PR * 0.320, cwLen = PR * 0.205;
+      c.rotate(tubeAng);                            // 로컬 +x = 암 튜브 축(헤드셸 방향)
       c.save();
       c.shadowColor = 'rgba(0,0,0,0.65)'; c.shadowBlur = PR * 0.03; c.shadowOffsetY = PR * 0.022; c.shadowOffsetX = PR * 0.016;
       rr(c, cwX, -cwR, cwLen, cwR * 2, cwR * 0.55);
       var cg = c.createLinearGradient(0, -cwR, 0, cwR);
-      cg.addColorStop(0, '#55545a'); cg.addColorStop(.24, '#2b2a2f'); cg.addColorStop(.72, '#111113'); cg.addColorStop(1, '#030304');
+      cg.addColorStop(0, '#6a696f'); cg.addColorStop(.24, '#34333a'); cg.addColorStop(.72, '#131316'); cg.addColorStop(1, '#030304');
       c.fillStyle = cg; c.fill();
       c.restore();
       // 골드 링
       c.fillStyle = 'rgba(202,160,92,0.88)';
-      rr(c, cwX + PR * 0.060, -cwR, PR * 0.014, cwR * 2, 1.5); c.fill();
+      rr(c, cwX + cwLen * 0.30, -cwR, PR * 0.014, cwR * 2, 1.5); c.fill();
       // 널링(미세 홈)
       c.strokeStyle = 'rgba(0,0,0,0.5)'; c.lineWidth = 1;
       for (i = 0; i < 9; i++){
-        var kx = cwX + PR * (0.095 + i * 0.011);
+        var kx = cwX + PR * (0.075 + i * 0.011);
         c.beginPath(); c.moveTo(kx, -cwR * 0.9); c.lineTo(kx, cwR * 0.9); c.stroke();
       }
       c.strokeStyle = 'rgba(255,236,206,0.14)'; c.lineWidth = 1;
       rr(c, cwX, -cwR, cwLen, cwR * 2, cwR * 0.55); c.stroke();
+      // 좌상단 빛을 받는 윗면 하이라이트
+      c.strokeStyle = 'rgba(255,240,214,0.20)'; c.lineWidth = PR * 0.005;
+      c.beginPath(); c.moveTo(cwX + cwR * 0.5, -cwR * 0.82); c.lineTo(cwX + cwLen - cwR * 0.5, -cwR * 0.82); c.stroke();
       c.restore();
 
-      // --- 암 레스트 (플레잉 중엔 옆에 비켜 있음)
-      var rp = { x: P.x + ux * distPS * 0.52 - nx * PR * 0.075, y: P.y + uy * distPS * 0.52 - ny * PR * 0.075 };
+      // --- 암 레스트 (파킹 위치 — 플레이 중엔 암이 비켜 있음)
+      var rp = G.rest;
       c.save();
-      c.shadowColor = 'rgba(0,0,0,0.6)'; c.shadowBlur = PR * 0.02; c.shadowOffsetY = PR * 0.012;
-      c.beginPath(); c.arc(rp.x, rp.y, PR * 0.016, 0, TAU);
-      var rpg = c.createRadialGradient(rp.x - PR * 0.005, rp.y - PR * 0.005, PR * 0.002, rp.x, rp.y, PR * 0.018);
-      rpg.addColorStop(0, '#6e6a63'); rpg.addColorStop(.5, '#2a2825'); rpg.addColorStop(1, '#0a0a0a');
+      c.shadowColor = 'rgba(0,0,0,0.6)'; c.shadowBlur = PR * 0.02; c.shadowOffsetY = PR * 0.012; c.shadowOffsetX = PR * 0.01;
+      c.beginPath(); c.arc(rp.x, rp.y, PR * 0.030, 0, TAU);
+      var rpg = c.createRadialGradient(rp.x - PR * 0.010, rp.y - PR * 0.010, PR * 0.002, rp.x, rp.y, PR * 0.032);
+      rpg.addColorStop(0, '#7b776e'); rpg.addColorStop(.5, '#2e2c28'); rpg.addColorStop(1, '#0a0a0a');
       c.fillStyle = rpg; c.fill();
       c.restore();
-      c.beginPath(); c.arc(rp.x, rp.y, PR * 0.016, 0, TAU);
+      c.beginPath(); c.arc(rp.x, rp.y, PR * 0.030, 0, TAU);
       c.strokeStyle = 'rgba(255,232,196,0.16)'; c.lineWidth = 1; c.stroke();
+      // 크래들 홈 — 파킹 암 방향
+      c.save(); c.translate(rp.x, rp.y); c.rotate(tubeAng - 0.55);
+      c.fillStyle = 'rgba(5,5,6,0.86)'; rr(c, -PR * 0.034, -PR * 0.010, PR * 0.068, PR * 0.020, PR * 0.006); c.fill();
+      c.strokeStyle = 'rgba(232,206,160,0.28)'; c.lineWidth = 1; rr(c, -PR * 0.034, -PR * 0.010, PR * 0.068, PR * 0.020, PR * 0.006); c.stroke();
+      c.restore();
 
       // --- 피벗 하우징
       c.save();
-      c.shadowColor = 'rgba(0,0,0,0.78)'; c.shadowBlur = PR * 0.032; c.shadowOffsetY = PR * 0.014;
+      c.shadowColor = 'rgba(0,0,0,0.78)'; c.shadowBlur = PR * 0.032; c.shadowOffsetY = PR * 0.014; c.shadowOffsetX = PR * 0.008;
       c.beginPath(); c.arc(P.x, P.y, PR * 0.068, 0, TAU);
       var hg = c.createRadialGradient(P.x - PR * 0.020, P.y - PR * 0.022, PR * 0.004, P.x, P.y, PR * 0.070);
-      hg.addColorStop(0, '#75747a'); hg.addColorStop(.34, '#38373d'); hg.addColorStop(.78, '#17171a'); hg.addColorStop(1, '#08080a');
+      hg.addColorStop(0, '#85848a'); hg.addColorStop(.34, '#3d3c42'); hg.addColorStop(.78, '#17171a'); hg.addColorStop(1, '#08080a');
       c.fillStyle = hg; c.fill();
       c.restore();
       c.beginPath(); c.arc(P.x, P.y, PR * 0.068, 0, TAU);
@@ -3818,37 +3866,32 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
       c.restore();
 
       // --- 톤암 튜브 (피벗 → 헤드셸 연결부)
-      c.save();
-      c.lineCap = 'round';
-      c.strokeStyle = 'rgba(0,0,0,0.55)'; c.lineWidth = PR * 0.036;
-      c.shadowColor = 'rgba(0,0,0,0.72)'; c.shadowBlur = PR * 0.024; c.shadowOffsetX = PR * 0.014; c.shadowOffsetY = PR * 0.022;
-      c.beginPath(); c.moveTo(P.x, P.y); c.lineTo(E.x, E.y); c.stroke();
-      c.restore();
       c.lineCap = 'round';
       c.strokeStyle = '#141416'; c.lineWidth = PR * 0.031;
       c.beginPath(); c.moveTo(P.x, P.y); c.lineTo(E.x, E.y); c.stroke();
       c.strokeStyle = '#55524d'; c.lineWidth = PR * 0.023;
       c.beginPath(); c.moveTo(P.x, P.y); c.lineTo(E.x, E.y); c.stroke();
-      c.strokeStyle = 'rgba(248,240,224,0.74)'; c.lineWidth = PR * 0.0075;
+      // 좌상단 빛을 받는 튜브 윗면 하이라이트
+      c.strokeStyle = 'rgba(250,242,226,0.80)'; c.lineWidth = PR * 0.0075;
       c.beginPath();
-      c.moveTo(P.x + nx * PR * 0.006, P.y + ny * PR * 0.006);
-      c.lineTo(E.x + nx * PR * 0.006, E.y + ny * PR * 0.006);
+      c.moveTo(P.x + nx * PR * 0.0065, P.y + ny * PR * 0.0065);
+      c.lineTo(E.x + nx * PR * 0.0065, E.y + ny * PR * 0.0065);
       c.stroke();
+      // 그림 쪽 어두운 면
       c.strokeStyle = 'rgba(0,0,0,0.48)'; c.lineWidth = PR * 0.006;
       c.beginPath();
       c.moveTo(P.x - nx * PR * 0.009, P.y - ny * PR * 0.009);
       c.lineTo(E.x - nx * PR * 0.009, E.y - ny * PR * 0.009);
       c.stroke();
 
-      // --- 헤드셸 + 카트리지 + 침끝 (로컬 +x = 침끝 방향, 침끝은 x = 0.125PR)
+      // --- 헤드셸 + 카트리지 + 침끝 (로컬 +x = 그루브 접선·침끝 방향, 침끝은 x = tipX ≈ 0.143PR)
       c.save();
       c.translate(E.x, E.y);
-      c.rotate(G.hsAngle);
-      var hl = PR * 0.145, hw = PR * 0.066;
+      c.rotate(hsAng);
       // 연결 칼라
       rr(c, -PR * 0.024, -PR * 0.030, PR * 0.036, PR * 0.060, PR * 0.008);
       var colg = c.createLinearGradient(0, -PR * 0.030, 0, PR * 0.030);
-      colg.addColorStop(0, '#5c5a57'); colg.addColorStop(.5, '#262523'); colg.addColorStop(1, '#0a0a0a');
+      colg.addColorStop(0, '#66645f'); colg.addColorStop(.5, '#262523'); colg.addColorStop(1, '#0a0a0a');
       c.fillStyle = colg; c.fill();
       c.strokeStyle = 'rgba(255,232,196,0.16)'; c.lineWidth = 1; c.stroke();
       // 헤드셸 (브러시드 알루미늄)
@@ -3856,7 +3899,7 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
       c.shadowColor = 'rgba(0,0,0,0.66)'; c.shadowBlur = PR * 0.022; c.shadowOffsetX = PR * 0.008; c.shadowOffsetY = PR * 0.020;
       rr(c, 0, -hw / 2, hl, hw, PR * 0.013);
       var shg = c.createLinearGradient(0, -hw / 2, 0, hw / 2);
-      shg.addColorStop(0, '#e2dbcb'); shg.addColorStop(.30, '#a59f93'); shg.addColorStop(.68, '#5a5650'); shg.addColorStop(1, '#282623');
+      shg.addColorStop(0, '#ece5d5'); shg.addColorStop(.30, '#aca69a'); shg.addColorStop(.68, '#5a5650'); shg.addColorStop(1, '#282623');
       c.fillStyle = shg; c.fill();
       c.restore();
       rr(c, 0, -hw / 2, hl, hw, PR * 0.013);
@@ -3864,7 +3907,7 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
       // 카트리지 바디 (다크)
       rr(c, PR * 0.028, -hw * 0.31, hl * 0.55, hw * 0.62, PR * 0.006);
       var ctg = c.createLinearGradient(0, -hw * 0.31, 0, hw * 0.31);
-      ctg.addColorStop(0, '#42424a'); ctg.addColorStop(.45, '#18181b'); ctg.addColorStop(1, '#060607');
+      ctg.addColorStop(0, '#484850'); ctg.addColorStop(.45, '#18181b'); ctg.addColorStop(1, '#060607');
       c.fillStyle = ctg; c.fill();
       c.strokeStyle = 'rgba(255,232,196,0.18)'; c.lineWidth = 1; c.stroke();
       // 골드 포인트 라인
@@ -3875,17 +3918,17 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
       drawScrew(c, PR * 0.036, hw * 0.375, PR * 0.0075, 1.1);
       drawScrew(c, PR * 0.114, -hw * 0.375, PR * 0.0075, 2.0);
       drawScrew(c, PR * 0.114, hw * 0.375, PR * 0.0075, 0.7);
-      // 핑거 리프트 (작은 탭)
+      // 핑거 리프트 (바깥쪽 -y 로 뻗은 작은 탭)
       c.beginPath();
-      c.moveTo(hl * 0.66, hw * 0.5);
-      c.lineTo(hl * 0.86, hw * 0.72);
-      c.lineTo(hl * 0.90, hw * 0.64);
-      c.lineTo(hl * 0.72, hw * 0.5);
+      c.moveTo(hl * 0.66, -hw * 0.5);
+      c.lineTo(hl * 0.86, -hw * 0.72);
+      c.lineTo(hl * 0.90, -hw * 0.64);
+      c.lineTo(hl * 0.72, -hw * 0.5);
       c.closePath();
-      var flg = c.createLinearGradient(hl * 0.66, hw * 0.5, hl * 0.9, hw * 0.7);
+      var flg = c.createLinearGradient(hl * 0.66, -hw * 0.5, hl * 0.9, -hw * 0.7);
       flg.addColorStop(0, '#d8d1c1'); flg.addColorStop(1, '#5c5850');
       c.fillStyle = flg; c.fill();
-      // 침끝 캔틸레버 + 스타일러스 팁 (x = 0.125PR)
+      // 침끝 캔틸레버 + 스타일러스 팁 (x = tipX)
       c.strokeStyle = 'rgba(226,186,116,0.95)'; c.lineWidth = Math.max(1, PR * 0.006); c.lineCap = 'round';
       c.beginPath(); c.moveTo(hl * 0.72, 0); c.lineTo(hl * 0.90, 0); c.stroke();
       c.strokeStyle = 'rgba(250,244,232,0.95)'; c.lineWidth = Math.max(1, PR * 0.004);
@@ -4067,7 +4110,7 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
       }
     }
     function drawOverlay(c){
-      var W = R.W, H = R.H, C = G.C, PR = G.PR;
+      var W = R.W, H = R.H, C = G.C, PR = G.PR, S = G.S, LR = PR * 0.335;
       c.clearRect(0, 0, W, H);
 
       // 0) LP 바닥 드롭 섀도우 + 플래터 가장자리 안쪽 그림자(앰비언트 오클루전)
@@ -4090,43 +4133,70 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
       c.globalCompositeOperation = 'lighter';
       var rIn = PR * 0.350, rOut = PR * 0.975;
       // ① 2시(-60°) ↔ 8시(120°): 웜 아이보리 메인 반사
-      sheenFan(c, -Math.PI / 3, 0.60, 0.150, rIn, rOut, 255, 234, 202);
-      sheenFan(c, -Math.PI / 3 + Math.PI, 0.60, 0.115, rIn, rOut, 255, 234, 202);
+      sheenFan(c, -Math.PI / 3, 0.56, 0.285, rIn, rOut, 255, 236, 206);
+      sheenFan(c, -Math.PI / 3 + Math.PI, 0.56, 0.205, rIn, rOut, 255, 236, 206);
       // ② 10시(-150°) ↔ 4시(30°): 살짝 차가운 아이보리-블루 반사
-      sheenFan(c, -Math.PI * 5 / 6, 0.54, 0.100, rIn, rOut, 226, 234, 248);
-      sheenFan(c, Math.PI / 6, 0.54, 0.078, rIn, rOut, 226, 234, 248);
+      sheenFan(c, -Math.PI * 5 / 6, 0.50, 0.185, rIn, rOut, 228, 236, 250);
+      sheenFan(c, Math.PI / 6, 0.50, 0.140, rIn, rOut, 228, 236, 250);
       // ③ 좁고 선명한 스페큘러 스트리크 (광원의 결)
-      sheenFan(c, -Math.PI / 3 - 0.10, 0.11, 0.085, PR * 0.40, PR * 0.955, 255, 246, 228);
-      sheenFan(c, -Math.PI * 5 / 6 + 0.08, 0.085, 0.060, PR * 0.42, PR * 0.95, 240, 244, 252);
+      sheenFan(c, -Math.PI / 3 - 0.10, 0.115, 0.225, PR * 0.40, PR * 0.955, 255, 247, 230);
+      sheenFan(c, -Math.PI * 5 / 6 + 0.08, 0.085, 0.155, PR * 0.42, PR * 0.95, 242, 246, 254);
+      // ③-b 좁은 반짝임 띠 — 그루브가 빛을 감는 순간의 밝은 결
+      sheenFan(c, -Math.PI / 3 - 0.06, 0.045, 0.160, PR * 0.48, PR * 0.94, 255, 246, 226);
+      sheenFan(c, -Math.PI * 5 / 6 + 0.05, 0.040, 0.115, PR * 0.50, PR * 0.93, 240, 244, 252);
       // ④ 키라이트 — 좌상단에서 바이닐을 부드럽게 쓸어 내리는 따뜻한 빛
       var kg = c.createRadialGradient(-PR * 0.62, -PR * 0.72, PR * 0.05, -PR * 0.30, -PR * 0.38, PR * 1.85);
-      kg.addColorStop(0, 'rgba(255,228,184,0.14)');
-      kg.addColorStop(.38, 'rgba(255,220,172,0.055)');
-      kg.addColorStop(.72, 'rgba(255,214,162,0.014)');
+      kg.addColorStop(0, 'rgba(255,228,184,0.17)');
+      kg.addColorStop(.38, 'rgba(255,220,172,0.068)');
+      kg.addColorStop(.72, 'rgba(255,214,162,0.018)');
       kg.addColorStop(1, 'rgba(255,214,162,0)');
       c.fillStyle = kg; c.beginPath(); c.arc(0, 0, PR * 1.02, 0, TAU); c.fill();
+      c.restore();
+
+      // 1-b) 따뜻한 오디오룸 스탠드 램프 풀 — 상단 좌측에서 플린스와 레코드·베젤 위로 비스듬히 떨어지는 웜 앰버 빛
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.translate(C.x - PR * 0.66, C.y - PR * 0.70);
+      c.rotate(-0.62);
+      c.scale(1.0, 0.70);
+      var pool = c.createRadialGradient(0, 0, 0, 0, 0, PR * 1.28);
+      pool.addColorStop(0,    'rgba(255,206,146,0.28)');
+      pool.addColorStop(0.30, 'rgba(255,200,138,0.160)');
+      pool.addColorStop(0.62, 'rgba(255,192,128,0.064)');
+      pool.addColorStop(1,    'rgba(255,190,126,0)');
+      c.fillStyle = pool; c.beginPath(); c.arc(0, 0, PR * 1.28, 0, TAU); c.fill();
+      c.restore();
+      // 1-c) 램프 핫 스폿 — 상판 좌상단 플린스 위 작고 밝은 웅덩이
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      var hx0 = C.x - PR * 0.80, hy0 = C.y - PR * 0.80;
+      var hot = c.createRadialGradient(hx0, hy0, 0, hx0, hy0, PR * 0.52);
+      hot.addColorStop(0,    'rgba(255,226,180,0.21)');
+      hot.addColorStop(0.45, 'rgba(255,212,160,0.085)');
+      hot.addColorStop(1,    'rgba(255,206,150,0)');
+      c.fillStyle = hot; c.beginPath(); c.arc(hx0, hy0, PR * 0.52, 0, TAU); c.fill();
       c.restore();
 
       // 2) 외곽 베벨 하이라이트 — 얇은 은색/웜골드 빛 반사 (고정)
       c.save();
       c.translate(C.x, C.y);
-      c.strokeStyle = 'rgba(255,240,214,0.16)'; c.lineWidth = Math.max(1, PR * 0.0035);
+      c.strokeStyle = 'rgba(255,240,214,0.18)'; c.lineWidth = Math.max(1, PR * 0.0035);
       c.beginPath(); c.arc(0, 0, PR * 0.996, 0, TAU); c.stroke();
       c.strokeStyle = 'rgba(0,0,0,0.55)'; c.lineWidth = Math.max(1, PR * 0.0045);
       c.beginPath(); c.arc(0, 0, PR * 0.990, 0, TAU); c.stroke();
       // 좌상단 웜골드 베벨 반사 · 우하단 차가운 블루그레이 림라이트
-      edgeLightArc(c, PR * 0.997, -2.78, -1.12, 255, 236, 198, 0.62, Math.max(1.2, PR * 0.0065));
-      edgeLightArc(c, PR * 0.997, 0.32, 2.04, 152, 182, 218, 0.50, Math.max(1.2, PR * 0.0075));
+      edgeLightArc(c, PR * 0.997, -2.78, -1.12, 255, 236, 198, 0.90, Math.max(1.2, PR * 0.0075));
+      edgeLightArc(c, PR * 0.997, 0.32, 2.04, 152, 182, 218, 0.58, Math.max(1.2, PR * 0.0075));
       // 스트로보 안쪽 림의 옅은 2차 반사
-      edgeLightArc(c, PR * 0.925, -2.60, -1.22, 255, 228, 186, 0.26, Math.max(1, PR * 0.006));
-      edgeLightArc(c, PR * 0.925, 0.52, 1.86, 168, 192, 224, 0.20, Math.max(1, PR * 0.006));
+      edgeLightArc(c, PR * 0.925, -2.60, -1.22, 255, 228, 186, 0.40, Math.max(1, PR * 0.006));
+      edgeLightArc(c, PR * 0.925, 0.52, 1.86, 168, 192, 224, 0.22, Math.max(1, PR * 0.006));
       c.restore();
 
       // 3) 창빛 (좌상단 → 우하단 대각선) — 고정된 실내 반사
       c.save();
       c.globalCompositeOperation = 'lighter';
       var wg = c.createLinearGradient(W * 0.05, 0, W * 0.75, H);
-      wg.addColorStop(0, 'rgba(255,238,214,0.050)'); wg.addColorStop(.25, 'rgba(255,238,214,0.016)');
+      wg.addColorStop(0, 'rgba(255,238,214,0.055)'); wg.addColorStop(.25, 'rgba(255,238,214,0.018)');
       wg.addColorStop(.5, 'rgba(255,238,214,0)'); wg.addColorStop(1, 'rgba(0,0,0,0)');
       c.fillStyle = wg; c.fillRect(0, 0, W, H);
       c.restore();
@@ -4135,6 +4205,41 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
       var vg = c.createRadialGradient(W * 0.52, H * 0.45, Math.min(W, H) * 0.30, W * 0.52, H * 0.45, Math.max(W, H) * 0.78);
       vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(.62, 'rgba(0,0,0,0.18)'); vg.addColorStop(1, 'rgba(0,0,0,0.62)');
       c.fillStyle = vg; c.fillRect(0, 0, W, H);
+
+      // 5) 스타일러스 포인트 라이트 — SL-1200 팝업 타겟 라이트처럼 헤드셸 바로 앞쪽 그루브를 작고 따뜻하게 비춘다
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      var lx = S.x + Math.cos(G.hsAngle) * PR * 0.034;
+      var ly = S.y + Math.sin(G.hsAngle) * PR * 0.034;
+      c.translate(lx, ly);
+      c.rotate(G.hsAngle);
+      c.scale(1, 0.60);
+      var sl = c.createRadialGradient(0, 0, 0, 0, 0, PR * 0.098);
+      sl.addColorStop(0,    'rgba(255,238,206,0.50)');
+      sl.addColorStop(0.28, 'rgba(255,224,176,0.27)');
+      sl.addColorStop(0.60, 'rgba(255,210,150,0.095)');
+      sl.addColorStop(1,    'rgba(255,204,140,0)');
+      c.fillStyle = sl; c.beginPath(); c.arc(0, 0, PR * 0.098, 0, TAU); c.fill();
+      c.restore();
+      // 5-b) 침끝 바로 위 작은 하이라이트 코어
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      var core = c.createRadialGradient(S.x, S.y, 0, S.x, S.y, PR * 0.030);
+      core.addColorStop(0,    'rgba(255,248,228,0.72)');
+      core.addColorStop(0.35, 'rgba(255,226,170,0.25)');
+      core.addColorStop(1,    'rgba(255,214,150,0)');
+      c.fillStyle = core; c.beginPath(); c.arc(S.x, S.y, PR * 0.030, 0, TAU); c.fill();
+      c.restore();
+
+      // 6) 중앙 앨범 라벨 보호 — 라벨 아트는 자체 광택(drawLabelGloss)을 쓰므로 조명 오버레이가 라벨을 덮지 않게 비워 둔다
+      c.save();
+      c.globalCompositeOperation = 'destination-out';
+      var hole = c.createRadialGradient(C.x, C.y, LR * 1.00, C.x, C.y, LR * 1.20);
+      hole.addColorStop(0, 'rgba(0,0,0,1)');
+      hole.addColorStop(0.55, 'rgba(0,0,0,0.85)');
+      hole.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = hole; c.beginPath(); c.arc(C.x, C.y, LR * 1.20, 0, TAU); c.fill();
+      c.restore();
     }
 
     /* 라벨 위 고정 원형 광택 — 라벨 아트는 LP와 함께 회전하지만 빛 반사는 고정 */
@@ -4460,6 +4565,18 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
           strobe: tt.strobe, glow: tt.glow, angle: tt.angle,
           rpm: 33.333, discRadius: G.PR ? +G.PR.toFixed(1) : 0, discCx: G.C ? +G.C.x.toFixed(1) : 0, discCy: G.C ? +G.C.y.toFixed(1) : 0,
           labelRadius: G.PR ? +(G.PR * 0.335).toFixed(1) : 0,
+          tonearm: G.P ? {
+            pivotX: +G.P.x.toFixed(1), pivotY: +G.P.y.toFixed(1),
+            stylusX: +G.S.x.toFixed(1), stylusY: +G.S.y.toFixed(1),
+            stylusRadiusPR: +(G.rS / G.PR).toFixed(3),
+            armLengthPR: +(Math.sqrt((G.S.x - G.P.x) * (G.S.x - G.P.x) + (G.S.y - G.P.y) * (G.S.y - G.P.y)) / G.PR).toFixed(3),
+            stylusClockDeg: +((G.phiS * 180 / Math.PI + 360) % 360).toFixed(1),
+            pivotClockDeg: +((G.phiP * 180 / Math.PI + 360) % 360).toFixed(1),
+            offsetDeg: +G.offsetDeg.toFixed(1),
+            headshellDeg: +(G.hsAngle * 180 / Math.PI).toFixed(1),
+            tangentDeg: +((G.phiS * 180 / Math.PI + 90).toFixed(1)),
+            pivotInsidePlatter: +(Math.sqrt((G.P.x - G.C.x) * (G.P.x - G.C.x) + (G.P.y - G.C.y) * (G.P.y - G.C.y)) / G.PR).toFixed(3)
+          } : null,
           cover: { active: !!cover.img, fade: +cover.fade.toFixed(2), from: (cover.info && cover.info.from) || '', title: (cover.info && cover.info.title) || '' },
           pad: G.land !== undefined ? (G.land ? 'landscape' : 'portrait') : ''
         };

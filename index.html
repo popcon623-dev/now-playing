@@ -290,13 +290,13 @@ option{background:#14161c; color:#f4ede2}
 }
 .eq::before{
   content:""; position:absolute; left:4%; right:4%; bottom:-4px; height:82%; pointer-events:none;
-  background:radial-gradient(60% 100% at 50% 100%, rgba(224,164,92,.22), rgba(224,164,92,0) 72%);
+  background:linear-gradient(90deg, rgba(184,107,53,.20) 0%, rgba(224,164,92,.24) 50%, rgba(242,226,190,.22) 100%);
   filter:blur(8px); opacity:.75; transition:opacity .4s ease;
 }
 .eq[data-state="on"]::before{opacity:1}
 .eq::after{
   content:""; position:absolute; left:5%; right:5%; bottom:0; height:1px; pointer-events:none;
-  background:linear-gradient(90deg, rgba(224,164,92,0), rgba(224,164,92,.42) 22%, rgba(255,229,186,.62) 50%, rgba(224,164,92,.42) 78%, rgba(224,164,92,0));
+  background:linear-gradient(90deg, rgba(184,107,53,0), rgba(201,122,61,.48) 22%, rgba(232,193,120,.62) 50%, rgba(245,232,205,.62) 78%, rgba(242,226,190,0));
   opacity:.55; transition:opacity .4s ease;
 }
 .eq-bars{
@@ -306,19 +306,25 @@ option{background:#14161c; color:#f4ede2}
   -webkit-box-reflect:below 1px linear-gradient(transparent 62%, rgba(255,255,255,.10));
 }
 .eq-bar{
-  flex:0 0 auto; width:clamp(3px, .6vw, 7px); min-width:3px; height:100%; border-radius:999px;
+  position:relative; flex:0 0 auto; width:clamp(3px, .6vw, 7px); min-width:3px; height:100%; border-radius:999px;
   transform-origin:50% 100%; transform:scaleY(.12);
-  background:linear-gradient(180deg, #fff2d9 0%, #f4cb8c 28%, #e0a45c 60%, #9a652f 100%);
-  box-shadow:0 0 6px rgba(224,164,92,.25);
+  background:linear-gradient(180deg, var(--eq-top, #f4cb8c) 0%, var(--eq-base, #e0a45c) 52%, var(--eq-deep, #8f5c2a) 100%);
+  box-shadow:0 0 6px var(--eq-glow, rgba(224,164,92,.25));
   opacity:.56;
   animation:eqBreathe 3.2s ease-in-out infinite;
   animation-delay:calc(var(--i, 0) * -0.13s);
   transition:opacity .35s ease;
   will-change:transform;
 }
+/* 피크·높은 바 상단에 은은하게 도는 진공관 필라멘트빛 코랄 오렌지골드 (--eq-heat 0~1) */
+.eq-bar::before{
+  content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+  background:linear-gradient(180deg, var(--eq-hot, #f0a46c) 0%, rgba(240,164,108,.32) 45%, rgba(240,164,108,0) 80%);
+  opacity:var(--eq-heat, 0);
+}
 .eq[data-state="on"] .eq-bar{
   animation:none; opacity:.96;
-  box-shadow:0 0 8px rgba(224,164,92,.42), 0 0 2px rgba(255,236,204,.55);
+  box-shadow:0 0 8px var(--eq-glow-on, rgba(224,164,92,.42)), 0 0 2px rgba(255,236,204,.55);
 }
 .eq[data-state="wait"] .eq-bar{
   animation:none; opacity:.82;
@@ -662,7 +668,7 @@ option{background:#14161c; color:#f4ede2}
   var ROOM_RE = /^[a-zA-Z0-9_-]{4,64}$/;
   var REMOTE_RETRY_MS = 5000;
   var EQ_BARS = 28;
-  var EQ_F_LO = 40, EQ_F_HI = 14000;   // 저음~고음 로그 스케일 대역 (Hz)
+  var EQ_F_LO = 40, EQ_F_HI = 8000;    // 저음~고음 로그 스케일 대역 (Hz) — 보컬·어쿠스틱 배음과 iPad 마이크가 잘 잡는 구간
   var EQ_NOISE_FLOOR = 42;             // 무음·바닥 잡음 컷 (0~255)
   var EQ_GAIN = 1.5;                   // 일반 방 볼륨에서도 잘 움직이도록 하는 감도
   var EQ_MIN_H = 0.08;
@@ -1544,10 +1550,31 @@ option{background:#14161c; color:#f4ede2}
     if (!el.eqBars) return;
     var frag = document.createDocumentFragment();
     state.eq.bars = [];
+    // 가로 지점별 팔레트 — 저음(딥 앰버·브론즈) → 중음(웜 골드) → 고음(샴페인·소프트 아이보리)
+    var TONE = [
+      { top: [201, 122, 61], base: [184, 107, 53], hot: [232, 138, 92] },   // #C97A3D / #B86B35 / #E88A5C
+      { top: [232, 193, 120], base: [223, 180, 104], hot: [240, 164, 108] }, // #E8C178 / #DFB468 / #F0A46C
+      { top: [245, 232, 205], base: [242, 226, 190], hot: [240, 164, 108] }  // #F5E8CD / #F2E2BE / #F0A46C
+    ];
+    function mix3(x, y, k){ return Math.round(x + (y - x) * k); }
     for (var i = 0; i < EQ_BARS; i++){
       var b = document.createElement('span');
       b.className = 'eq-bar';
       b.style.setProperty('--i', String(i));
+      var t = EQ_BARS > 1 ? i / (EQ_BARS - 1) : 0;
+      var lo = t < 0.5 ? TONE[0] : TONE[1], hi = t < 0.5 ? TONE[1] : TONE[2];
+      var k = t < 0.5 ? t / 0.5 : (t - 0.5) / 0.5;
+      var top = [mix3(lo.top[0], hi.top[0], k), mix3(lo.top[1], hi.top[1], k), mix3(lo.top[2], hi.top[2], k)];
+      var base = [mix3(lo.base[0], hi.base[0], k), mix3(lo.base[1], hi.base[1], k), mix3(lo.base[2], hi.base[2], k)];
+      var hot = [mix3(lo.hot[0], hi.hot[0], k), mix3(lo.hot[1], hi.hot[1], k), mix3(lo.hot[2], hi.hot[2], k)];
+      var deep = [Math.round(base[0] * 0.60), Math.round(base[1] * 0.60), Math.round(base[2] * 0.60)];
+      b.style.setProperty('--eq-top', 'rgb(' + top.join(',') + ')');
+      b.style.setProperty('--eq-base', 'rgb(' + base.join(',') + ')');
+      b.style.setProperty('--eq-deep', 'rgb(' + deep.join(',') + ')');
+      b.style.setProperty('--eq-hot', 'rgb(' + hot.join(',') + ')');
+      b.style.setProperty('--eq-glow', 'rgba(' + base.join(',') + ',.25)');
+      b.style.setProperty('--eq-glow-on', 'rgba(' + base.join(',') + ',.42)');
+      b.style.setProperty('--eq-heat', '0');
       frag.appendChild(b);
       state.eq.bars.push(b);
     }
@@ -1556,6 +1583,7 @@ option{background:#14161c; color:#f4ede2}
     state.eq.disp = new Float32Array(EQ_BARS);
     state.eq.peak = new Float32Array(EQ_BARS);
     state.eq.target = new Float32Array(EQ_BARS);
+    state.eq.heat = new Float32Array(EQ_BARS);
   }
   function updateEqUI(){
     var live = !!state.eq.live && eqCtxRunning();
@@ -1567,10 +1595,14 @@ option{background:#14161c; color:#f4ede2}
   }
   function eqResetBars(){
     var bars = state.eq.bars || [];
-    for (var i = 0; i < bars.length; i++){ bars[i].style.transform = ''; }
+    for (var i = 0; i < bars.length; i++){
+      bars[i].style.transform = '';
+      bars[i].style.setProperty('--eq-heat', '0');
+    }
     if (state.eq.disp) state.eq.disp.fill(0);
     if (state.eq.peak) state.eq.peak.fill(0);
     if (state.eq.target) state.eq.target.fill(0);
+    if (state.eq.heat) state.eq.heat.fill(0);
   }
   function ensureEqLoop(){
     if (!state.eq.raf && state.eq.wanted) state.eq.raf = requestAnimationFrame(eqTick);
@@ -1717,7 +1749,7 @@ option{background:#14161c; color:#f4ede2}
     if (!state.eq.wanted) return;
     var an = state.analyser;
     var n = EQ_BARS;
-    var target = state.eq.target, disp = state.eq.disp, peaks = state.eq.peak, bars = state.eq.bars;
+    var target = state.eq.target, disp = state.eq.disp, peaks = state.eq.peak, bars = state.eq.bars, heats = state.eq.heat;
     var i;
     var liveOk = !!(state.eq.live && an && eqCtxRunning());
     if (state.eq.live && !liveOk){
@@ -1743,7 +1775,7 @@ option{background:#14161c; color:#f4ede2}
         var val = cnt ? (mx * 0.65 + (sum / cnt) * 0.35) : 0;
         var norm = (val - EQ_NOISE_FLOOR) / (255 - EQ_NOISE_FLOOR);
         if (norm < 0) norm = 0;
-        var tilt = 1 + 0.6 * (i / (n - 1));           // 고음으로 갈수록 낮아지는 스펙트럼 경사 보정
+        var tilt = 1 + 1.35 * (i / (n - 1));          // 고음으로 갈수록 낮아지는 스펙트럼 경사 보정 (최대 2.35배)
         target[i] = Math.min(1, Math.pow(norm * tilt * EQ_GAIN, 0.72));
       }
     } else if (liveOk){
@@ -1769,7 +1801,16 @@ option{background:#14161c; color:#f4ede2}
       pk = pk > d ? Math.max(d, pk - 0.012) : d;             // 피크 감쇠
       peaks[i] = pk;
       var h = EQ_MIN_H + Math.max(d, pk) * (1 - EQ_MIN_H);
-      if (bars[i]) bars[i].style.transform = 'scaleY(' + (Math.round(h * 1000) / 1000) + ')';
+      if (bars[i]){
+        bars[i].style.transform = 'scaleY(' + (Math.round(h * 1000) / 1000) + ')';
+        // 높은 바·치솟은 피크 상단에 진공관 필라멘트처럼 은은히 달아오르는 코랄 오렌지골드
+        var heat = Math.min(1, Math.pow(d, 1.35) * 0.72 + Math.pow(pk, 1.5) * 0.38);
+        var hq = Math.round(heat * 40) / 40;
+        if (!heats || Math.abs(heats[i] - hq) > 0.001){
+          if (heats) heats[i] = hq;
+          bars[i].style.setProperty('--eq-heat', hq.toFixed(3));
+        }
+      }
     }
     state.eq.raf = requestAnimationFrame(eqTick);
   }
