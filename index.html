@@ -320,6 +320,9 @@ option{background:#14161c; color:#f4ede2}
   animation:none; opacity:.96;
   box-shadow:0 0 8px rgba(224,164,92,.42), 0 0 2px rgba(255,236,204,.55);
 }
+.eq[data-state="wait"] .eq-bar{
+  animation:none; opacity:.82;
+}
 @keyframes eqBreathe{
   0%, 100%{transform:scaleY(.11)}
   50%{transform:scaleY(.28)}
@@ -615,6 +618,7 @@ option{background:#14161c; color:#f4ede2}
       <label class="label" for="roomInput">원격 수신 방 코드 (iPhone 연동)</label>
       <input class="input" id="roomInput" type="text" placeholder="영문·숫자·- _ 4~64자" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="64">
       <p class="hint" id="roomHint">iPhone 단축어에서 같은 코드로 곡을 보내면 이 화면이 자동으로 바뀝니다. 비워 두면 원격 대기 OFF.</p>
+      <a class="btn ghost small" id="openLpLink" href="ambient.html?scene=turntable" target="_blank" rel="noopener" style="margin-top:8px; text-decoration:none">LP 턴테이블 스크린세이버 열기 (같은 방 코드로 라벨 연동)</a>
     </div>
     <div class="toggle-row">
       <div>
@@ -677,7 +681,7 @@ option{background:#14161c; color:#f4ede2}
     drawerSearch: $('drawerSearch'), drawerChips: $('drawerChips'), drawerList: $('drawerList'),
     setScrim: $('setScrim'), settings: $('settings'), setClose: $('setClose'), setCancel: $('setCancel'), setSave: $('setSave'),
     tokenInput: $('tokenInput'), setInterval: $('setInterval'), wakeToggle: $('wakeToggle'), wakeHint: $('wakeHint'),
-    rpmInput: $('rpmInput'), rpmHint: $('rpmHint'), roomInput: $('roomInput'),
+    rpmInput: $('rpmInput'), rpmHint: $('rpmHint'), roomInput: $('roomInput'), openLpLink: $('openLpLink'),
     remoteStatus: $('remoteStatus'), remoteDot: $('remoteDot'), remoteText: $('remoteText'),
     eq: $('eq'), eqBars: $('eqBars'), eqChip: $('eqChip'), eqChipText: $('eqChipText'), eqMic: $('eqMic'),
     toast: $('toast')
@@ -693,7 +697,7 @@ option{background:#14161c; color:#f4ede2}
     wakeSentinel: null, coverToken: 0, toastTimer: null,
     rpm: RPM_DEFAULT, reqId: 0,
     room: '', remoteEs: null, remoteRoom: '', remoteState: 'off', remoteRetryTimer: null,
-    eq: { wanted: true, live: false, starting: null, gestureTried: false, needGesture: false, raf: 0, bars: [], disp: null, peak: null, target: null, freq: null }
+    eq: { wanted: true, live: false, starting: null, needGesture: false, raf: 0, bars: [], disp: null, peak: null, target: null, freq: null, analyserCtx: null, lastGestureAt: 0, micMuted: false }
   };
 
   function safeStorageGet(k){ try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -718,6 +722,7 @@ option{background:#14161c; color:#f4ede2}
     el.setInterval.value = String(state.interval);
     el.rpmInput.value = formatRpm(state.rpm);
     el.roomInput.value = state.room || '';
+    if (el.openLpLink) el.openLpLink.href = 'ambient.html?scene=turntable' + (state.room ? ('&room=' + encodeURIComponent(state.room)) : '') + '&v=lp2';
     var wakeOk = hasWakeLock();
     el.wakeBtn.hidden = !wakeOk;
     el.wakeToggle.disabled = !wakeOk;
@@ -1416,6 +1421,7 @@ option{background:#14161c; color:#f4ede2}
     el.setInterval.value = String(state.interval);
     el.rpmInput.value = formatRpm(state.rpm);
     el.roomInput.value = state.room || '';
+    if (el.openLpLink) el.openLpLink.href = 'ambient.html?scene=turntable' + (state.room ? ('&room=' + encodeURIComponent(state.room)) : '') + '&v=lp2';
     var wakeOk = hasWakeLock();
     el.wakeToggle.disabled = !wakeOk;
     el.wakeToggle.checked = wakeOk && state.wake;
@@ -1458,6 +1464,7 @@ option{background:#14161c; color:#f4ede2}
       setWake(wantWake, { quiet: true });
     }
     syncSettingsUI();
+    if (el.openLpLink) el.openLpLink.href = 'ambient.html?scene=turntable' + (state.room ? ('&room=' + encodeURIComponent(state.room)) : '') + '&v=lp2';
     closeSettings();
     toast('설정을 저장했어요');
     if (!state.autoOn && !state.listening){
@@ -1499,17 +1506,38 @@ option{background:#14161c; color:#f4ede2}
       syncSettingsUI();
     }
   }
+  function eqCtxRunning(){
+    var ctx = state.audioCtx;
+    return !!(ctx && ctx.state === 'running');
+  }
+  /* iOS 사파리는 화면을 껐다 켜거나 다른 창· 앱에 다녀오면 AudioContext 를 'interrupted'/'suspended' 로 멈춘다.
+     그 상태에서 예전 코드는 'suspended' 만 확인해서 이퀄라이저가 멈춘 채 남았다.
+     화면으로 돌아왔을 때·터치했을 때 반드시 다시 깨워서 계속 살아 있게 한다. */
+  function eqKick(gesture){
+    if (!state.eq.wanted || state.eq.starting) return;
+    var now = Date.now();
+    if (now - state.eq.lastGestureAt < 600) return;
+    if (state.eq.live && eqCtxRunning() && !state.eq.micMuted) return;
+    state.eq.lastGestureAt = now;
+    if (state.eq.micMuted) eqDropMicStream();   // iOS 인터럽션 뒤 마이크 트랙이 음소거된 채 남는 경우 → 새로 잡는다
+    if (state.eq.live){ state.eq.live = false; state.eq.needGesture = true; updateEqUI(); ensureEqLoop(); }
+    eqStart(gesture);
+  }
   document.addEventListener('visibilitychange', function(){
     if (document.visibilityState !== 'visible') return;
     if (state.wake && !state.wakeSentinel) requestWake();
     if (state.autoOn && !state.listening && !state.autoTimer) scheduleNext(1);
     if (state.room && (!state.remoteEs || state.remoteEs.readyState === 2)) connectRemote(state.room);
-    if (state.eq.live && state.audioCtx && state.audioCtx.state === 'suspended') primeAudio();
+    if (state.eq.wanted){
+      if (state.audioCtx && state.audioCtx.state !== 'running') primeAudio(false);
+      if (!state.eq.live) eqKick(false);
+    }
   });
   document.addEventListener('pointerdown', function(){
     if (state.wake && !state.wakeSentinel) requestWake();
     eqOnGesture();   // 자동 시작이 정책에 막혔을 때 첫 터치에서 이퀄라이저 마이크를 깨운다
   }, { passive: true });
+  document.addEventListener('touchend', function(){ eqOnGesture(); }, { passive: true });
 
   /* ---------- 실시간 소리 반응 이퀄라이저 (Web Audio AnalyserNode · 100% 로컬, 외부 API 호출 0회) ---------- */
   function eqBuildBars(){
@@ -1530,10 +1558,10 @@ option{background:#14161c; color:#f4ede2}
     state.eq.target = new Float32Array(EQ_BARS);
   }
   function updateEqUI(){
-    var live = !!state.eq.live;
+    var live = !!state.eq.live && eqCtxRunning();
     el.eq.dataset.state = live ? 'on' : (state.eq.wanted ? 'wait' : 'off');
     el.eq.setAttribute('aria-pressed', live ? 'true' : 'false');
-    el.eq.setAttribute('aria-label', live ? '소리 반응 이퀄라이저 · 탭하여 끄기' : '소리 반응 이퀄라이저 · 탭하여 켜기');
+    el.eq.setAttribute('aria-label', live ? '소리 반응 이퀄라이저 · 탭하여 끄기' : (state.eq.wanted ? '소리 반응 이퀄라이저 · 탭하여 마이크 반응 켜기' : '소리 반응 이퀄라이저 · 탭하여 켜기'));
     el.eq.setAttribute('aria-busy', (state.eq.starting && !live) ? 'true' : 'false');
   }
   function eqResetBars(){
@@ -1543,11 +1571,21 @@ option{background:#14161c; color:#f4ede2}
     if (state.eq.peak) state.eq.peak.fill(0);
     if (state.eq.target) state.eq.target.fill(0);
   }
+  function ensureEqLoop(){
+    if (!state.eq.raf && state.eq.wanted) state.eq.raf = requestAnimationFrame(eqTick);
+  }
   function eqGoLive(){
     if (!state.eq.wanted || !state.analyser) return;
+    if (!eqCtxRunning()){
+      state.eq.live = false;
+      state.eq.needGesture = true;
+      updateEqUI();
+      ensureEqLoop();
+      return;
+    }
     state.eq.live = true;
     state.eq.needGesture = false;
-    if (!state.eq.raf) state.eq.raf = requestAnimationFrame(eqTick);
+    ensureEqLoop();
     updateEqUI();
   }
   function eqStop(){
@@ -1561,45 +1599,51 @@ option{background:#14161c; color:#f4ede2}
       var done = false;
       function fin(ok){ if (done) return; done = true; resolve(!!ok); }
       try {
-        if (!ctx || ctx.state !== 'suspended' || !ctx.resume){ fin(true); return; }
+        if (!ctx || ctx.state === 'running' || !ctx.resume){ fin(true); return; }
         var r = ctx.resume();
         if (r && typeof r.then === 'function'){
-          r.then(function(){ fin(ctx.state !== 'suspended'); }, function(){ fin(false); });
-        } else fin(ctx.state !== 'suspended');
+          r.then(function(){ fin(ctx.state === 'running'); }, function(){ fin(false); });
+        } else fin(ctx.state === 'running');
       } catch (e) { fin(false); }
-      setTimeout(function(){ fin(ctx && ctx.state !== 'suspended'); }, 900);
+      setTimeout(function(){ fin(ctx && ctx.state === 'running'); }, 900);
     });
   }
   function eqTryGoLive(){
-    var ctx = state.audioCtx;
-    if (!ctx || ctx.state !== 'suspended'){ eqGoLive(); return; }
+    if (!state.eq.wanted) return;
+    if (eqCtxRunning()){ eqGoLive(); return; }
     state.eq.live = false;
     state.eq.needGesture = true;
     updateEqUI();
+    ensureEqLoop();
   }
   /* 마이크 연결 + AudioContext 깨우기. gesture=true(탭 직후)일 때만 resume 결과를 기다린다. */
   function eqStart(gesture){
     if (state.eq.starting) return state.eq.starting;
     state.eq.wanted = true;
-    primeAudio();
+    primeAudio(!!gesture);   // 탭 호출 스택 안에서 동기 호출(iOS AudioContext resume/재생성 조건)
     var p = Promise.resolve().then(function(){
       return ensureMic();
     }).then(function(){
+      // AudioContext 를 새로 만들었으면 기존 마이크 스트림을 새 컨텍스트의 분석기에 다시 연결한다
+      if (state.micStream && (!state.analyser || state.eq.analyserCtx !== state.audioCtx)){
+        setupAnalyser(state.micStream);
+      }
       var ctx = state.audioCtx;
-      if (!ctx) return eqGoLive();
-      if (ctx.state === 'suspended'){
-        if (!gesture){ state.eq.live = false; state.eq.needGesture = true; updateEqUI(); return; }
+      if (!ctx) return;
+      if (ctx.state !== 'running'){
+        if (!gesture){ state.eq.live = false; state.eq.needGesture = true; updateEqUI(); ensureEqLoop(); return; }
         return eqResumeCtx(ctx).then(function(ok){
           if (ok && state.eq.wanted) eqGoLive();
-          else { state.eq.live = false; state.eq.needGesture = true; updateEqUI(); }
+          else { state.eq.live = false; state.eq.needGesture = true; updateEqUI(); ensureEqLoop(); }
         });
       }
       eqGoLive();
     }).catch(function(){
-      // 자동 시도가 막혀도 조용히 대기 — 첫 터치(pointerdown)에서 다시 시도한다
+      // 자동 시도가 막혀도 조용히 대기 — 다음 터치(pointerdown·touchend)에서 다시 시도한다
       state.eq.live = false;
       state.eq.needGesture = true;
       updateEqUI();
+      ensureEqLoop();
     }).then(function(){ state.eq.starting = null; });
     state.eq.starting = p;
     return p;
@@ -1620,23 +1664,68 @@ option{background:#14161c; color:#f4ede2}
   }
   function eqOnGesture(){
     if (!state.eq.wanted) return;
-    if (state.eq.live){
-      if (state.audioCtx && state.audioCtx.state === 'suspended') primeAudio();
-      return;
-    }
-    if (state.eq.gestureTried) return;
-    state.eq.gestureTried = true;
-    eqStart(true);
+    // 탭 호출 스택 안에서 바로 resume(또는 interrupted 컨텍스트 교체) — iOS 는 이 스택을 벗어나면 resume 을 거부한다
+    if (state.audioCtx && state.audioCtx.state !== 'running') primeAudio(true);
+    eqKick(true);
   }
-  function eqTick(){
+  function eqWatchCtx(ctx){
+    if (!ctx || ctx.__npWatched) return;
+    ctx.__npWatched = true;
+    try {
+      if (typeof ctx.addEventListener === 'function') ctx.addEventListener('statechange', eqOnCtxState);
+      else ctx.onstatechange = eqOnCtxState;
+    } catch (e) {}
+  }
+  /* iOS: 화면 전환·Siri·전화·다른 오디오 세션으로 상태가 'interrupted'/'suspended' 로 바뀌면 바로 대기 UI 로 내리고,
+     시스템이 돌려주면(running) 스스로 다시 살아난다. */
+  function eqOnCtxState(){
+    if (!state.eq.wanted) return;
+    var ctx = state.audioCtx;
+    if (!ctx) return;
+    if (ctx.state === 'running'){
+      if (state.analyser && state.eq.analyserCtx === ctx) eqGoLive();
+    } else {
+      if (state.eq.live){
+        state.eq.live = false;
+        state.eq.needGesture = true;
+        updateEqUI();
+        ensureEqLoop();
+      }
+      try { if (ctx.resume){ var pr = ctx.resume(); if (pr && pr.catch) pr.catch(function(){}); } } catch (e) {}
+    }
+  }
+  function eqDropMicStream(){
+    if (state.micStream){
+      try { if (state.micStream.getTracks) state.micStream.getTracks().forEach(function(t){ try { t.stop(); } catch (e) {} }); } catch (e) {}
+    }
+    state.micStream = null;
+    state.analyser = null;
+    state.eq.analyserCtx = null;
+    state.eq.micMuted = false;
+    if (state.levelRaf){ cancelAnimationFrame(state.levelRaf); state.levelRaf = 0; }
+  }
+  function eqOnTrackLost(){
+    eqDropMicStream();
+    state.eq.live = false;
+    state.eq.needGesture = true;
+    updateEqUI();
+    ensureEqLoop();
+  }
+  function eqTick(ts){
     state.eq.raf = 0;
-    if (!state.eq.live) return;
+    if (!state.eq.wanted) return;
     var an = state.analyser;
     var n = EQ_BARS;
     var target = state.eq.target, disp = state.eq.disp, peaks = state.eq.peak, bars = state.eq.bars;
     var i;
-    var hasData = !!(an && typeof an.getByteFrequencyData === 'function' && state.audioCtx && state.audioCtx.state !== 'suspended');
-    if (hasData){
+    var liveOk = !!(state.eq.live && an && eqCtxRunning());
+    if (state.eq.live && !liveOk){
+      // 화면 전환·오디오 세션 인터럽션으로 컨텍스트가 멈추면 조용히 대기 상태로 내려간다 (터치하면 바로 복구)
+      state.eq.live = false;
+      state.eq.needGesture = true;
+      updateEqUI();
+    }
+    if (liveOk && typeof an.getByteFrequencyData === 'function'){
       var bins = an.frequencyBinCount || (an.fftSize ? Math.floor(an.fftSize / 2) : 512);
       var data = state.eq.freq;
       if (!data || data.length !== bins) data = state.eq.freq = new Uint8Array(bins);
@@ -1656,8 +1745,18 @@ option{background:#14161c; color:#f4ede2}
         var tilt = 1 + 0.6 * (i / (n - 1));           // 고음으로 갈수록 낮아지는 스펙트럼 경사 보정
         target[i] = Math.min(1, Math.pow(norm * tilt * EQ_GAIN, 0.72));
       }
-    } else {
+    } else if (liveOk){
       for (i = 0; i < n; i++) target[i] = 0;
+    } else {
+      // 마이크·오디오 세션이 막혀 있어도 바가 죽지 않고 아주 부드럽게 살아 움직이는 대기(ambient) 모션
+      var tsec = (typeof ts === 'number' ? ts : Date.now()) / 1000;
+      for (i = 0; i < n; i++){
+        var ph = i * 0.46;
+        var w1 = 0.5 + 0.5 * Math.sin(tsec * (0.55 + (i % 7) * 0.045) + ph);
+        var w2 = 0.5 + 0.5 * Math.sin(tsec * 0.31 + ph * 1.7 + 1.1);
+        var env = Math.sin(Math.PI * i / (n - 1));        // 가운데가 살짝 큰 완만한 아치
+        target[i] = 0.05 + 0.19 * env * (0.62 * w1 + 0.38 * w2);
+      }
     }
     for (i = 0; i < n; i++){
       var t = target[i];
@@ -1676,6 +1775,7 @@ option{background:#14161c; color:#f4ede2}
   function eqInit(){
     eqBuildBars();
     updateEqUI();
+    ensureEqLoop();                          // 대기 중에도 부드러운 ambient 모션
     if (state.eq.wanted) eqStart(false);   // 기본 ON — 로드 즉시 마이크 연결 자동 시도
   }
   /* AudD 녹음 종료 뒤에도 이퀄라이저가 마이크를 쓰는 중이면 스트림을 유지한다 */
@@ -1707,8 +1807,19 @@ option{background:#14161c; color:#f4ede2}
     }
     return (e && e.message) ? ('인식 중 문제가 생겼어요 · ' + e.message) : '인식 중 문제가 생겼어요';
   }
+  function micStreamAlive(){
+    var s = state.micStream;
+    if (!s) return false;
+    if (typeof s.getAudioTracks !== 'function') return true;
+    try {
+      var trs = s.getAudioTracks();
+      if (!trs || !trs.length) return false;
+      for (var i = 0; i < trs.length; i++){ if (trs[i] && trs[i].readyState === 'ended') return false; }
+      return true;
+    } catch (e) { return true; }
+  }
   function ensureMic(){
-    if (state.micStream && state.analyser) return Promise.resolve(state.micStream);
+    if (state.micStream && micStreamAlive()) return Promise.resolve(state.micStream);
     if (state.micPending) return state.micPending;   // 이퀄라이저 자동 시작과 동시에 요청돼도 스트림은 하나만
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
       return Promise.reject(errWith('mic_unavailable'));
@@ -1722,6 +1833,7 @@ option{background:#14161c; color:#f4ede2}
     }).then(function(stream){
       state.micPending = null;
       state.micStream = stream;
+      state.eq.micMuted = false;
       setupAnalyser(stream);
       return stream;
     }, function(err){
@@ -1730,34 +1842,70 @@ option{background:#14161c; color:#f4ede2}
     });
     return state.micPending;
   }
-  /* iOS 사파리는 사용자 탭 안에서 AudioContext를 깨워 두어야 레벨계가 살아난다 */
-  function primeAudio(){
+  /* iOS 사파리는 사용자 탭 안에서 AudioContext를 깨워 두어야 분석기가 살아난다.
+     · 상태가 'suspended'/'interrupted' 면 resume()
+     · 탭 스택 안에서 'interrupted' 로 굳은 컨텍스트는 새 AudioContext 로 교체(생성·resume 모두 같은 호출 스택)
+     · 콘솔스트를 교체했으면 기존 마이크 스트림을 다시 연결한다. */
+  function primeAudio(fromGesture){
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
-      if (!state.audioCtx) state.audioCtx = new AC();
-      if (state.audioCtx.state === 'suspended' && state.audioCtx.resume){ try { state.audioCtx.resume(); } catch (e) {} }
+      var ctx = state.audioCtx;
+      if (ctx && (ctx.state === 'closed' || (fromGesture && ctx.state === 'interrupted'))){
+        try { if (ctx.close) ctx.close(); } catch (e) {}
+        ctx = null;
+        state.audioCtx = null;
+        state.analyser = null;
+        state.eq.analyserCtx = null;
+      }
+      if (!ctx){
+        ctx = new AC();
+        state.audioCtx = ctx;
+        eqWatchCtx(ctx);
+      }
+      if (ctx.state !== 'running' && ctx.resume){
+        try { var pr = ctx.resume(); if (pr && pr.catch) pr.catch(function(){}); } catch (e) {}
+      }
     } catch (e) {}
   }
   function setupAnalyser(stream){
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
-      if (!state.audioCtx) state.audioCtx = new AC();
-      if (state.audioCtx.state === 'suspended' && state.audioCtx.resume){ try { state.audioCtx.resume(); } catch (e) {} }
+      if (!state.audioCtx || state.audioCtx.state === 'closed'){
+        state.audioCtx = new AC();
+        eqWatchCtx(state.audioCtx);
+      }
+      if (state.audioCtx.state !== 'running' && state.audioCtx.resume){
+        try { var pr = state.audioCtx.resume(); if (pr && pr.catch) pr.catch(function(){}); } catch (e) {}
+      }
       var src = state.audioCtx.createMediaStreamSource(stream);
       var an = state.audioCtx.createAnalyser();
       an.fftSize = 1024;
       an.smoothingTimeConstant = 0.6;
       src.connect(an);
       state.analyser = an;
+      state.eq.analyserCtx = state.audioCtx;
       state.levelEverPositive = false;
       state.levelData = (typeof Float32Array !== 'undefined') ? new Float32Array(an.fftSize) : null;
+      // iOS: 인터럽션(Siri·전화·화면 전환) 뒤 마이크 트랙이 ended/mute 로 남는 경우를 추적한다
+      try {
+        var trs = stream.getAudioTracks ? stream.getAudioTracks() : (stream.getTracks ? stream.getTracks() : []);
+        for (var ti = 0; ti < trs.length; ti++){
+          var tr = trs[ti];
+          if (!tr || tr.__npBound || typeof tr.addEventListener !== 'function') continue;
+          tr.__npBound = true;
+          tr.addEventListener('ended', eqOnTrackLost);
+          tr.addEventListener('mute', function(){ state.eq.micMuted = true; });
+          tr.addEventListener('unmute', function(){ state.eq.micMuted = false; });
+        }
+      } catch (e) {}
       startMeter();
       // 마이크·분석기가 준비되면 이퀄라이저를 곧바로 살린다 (기본 ON 또는 지금 듣기와 동시에)
       if (state.eq && state.eq.wanted && !state.eq.live) eqTryGoLive();
     } catch (e) {
       state.analyser = null;
+      state.eq.analyserCtx = null;
     }
   }
   function startMeter(){
@@ -1792,6 +1940,8 @@ option{background:#14161c; color:#f4ede2}
     if (state.eq && state.eq.raf){ cancelAnimationFrame(state.eq.raf); state.eq.raf = 0; }
     if (state.eq){
       state.eq.live = false;
+      state.eq.analyserCtx = null;
+      state.eq.micMuted = false;
       eqResetBars();
       updateEqUI();
     }
@@ -1807,6 +1957,7 @@ option{background:#14161c; color:#f4ede2}
     state.level = 0;
     state.levelEverPositive = false;
     el.meterFill.style.width = '0%';
+    if (state.eq && state.eq.wanted) ensureEqLoop();   // 끊김 없이 부드러운 대기 모션 유지
   }
 
   /* ---------- 녹음 ---------- */
@@ -2080,8 +2231,8 @@ option{background:#14161c; color:#f4ede2}
   }
 
   /* ---------- 이벤트 ---------- */
-  el.autoBtn.addEventListener('click', function(){ if (state.autoOn) stopAuto(); else { primeAudio(); startAuto(); } });
-  el.listenBtn.addEventListener('click', function(){ primeAudio(); listenOnce(true); });
+  el.autoBtn.addEventListener('click', function(){ if (state.autoOn) stopAuto(); else { primeAudio(true); startAuto(); } });
+  el.listenBtn.addEventListener('click', function(){ primeAudio(true); listenOnce(true); });
   el.intervalSel.addEventListener('change', function(){
     var iv = parseInt(el.intervalSel.value, 10);
     state.interval = INTERVALS.indexOf(iv) >= 0 ? iv : 15;
@@ -2204,6 +2355,18 @@ option{background:#14161c; color:#f4ede2}
   if (state.room) connectRemote(state.room);
   if (state.wake){ requestWake().then(syncSettingsUI); }
   el.listBtn.setAttribute('aria-expanded', 'false');
+
+  // 진단용(UI 영향 없음): 이퀄라이저·오디오 컨텍스트 상태 확인
+  try {
+    window.__npEqState = function(){
+      return {
+        wanted: state.eq.wanted, live: state.eq.live, needGesture: state.eq.needGesture,
+        ctxState: state.audioCtx ? state.audioCtx.state : null,
+        hasAnalyser: !!state.analyser, analyserCtxMatch: !!(state.analyser && state.eq.analyserCtx === state.audioCtx),
+        mic: !!state.micStream, micMuted: state.eq.micMuted, ui: el.eq.dataset.state
+      };
+    };
+  } catch (e) {}
 })();
 </script>
 </body>
