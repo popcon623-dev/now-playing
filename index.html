@@ -1563,6 +1563,7 @@ option{background:#14161c; color:#f4ede2}
     el.eq.setAttribute('aria-pressed', live ? 'true' : 'false');
     el.eq.setAttribute('aria-label', live ? '소리 반응 이퀄라이저 · 탭하여 끄기' : (state.eq.wanted ? '소리 반응 이퀄라이저 · 탭하여 마이크 반응 켜기' : '소리 반응 이퀄라이저 · 탭하여 켜기'));
     el.eq.setAttribute('aria-busy', (state.eq.starting && !live) ? 'true' : 'false');
+    if (el.eqChipText) el.eqChipText.textContent = (!live && state.eq.wanted) ? '탭하여 마이크 반응 켜기' : '탭하여 반응 켜기';
   }
   function eqResetBars(){
     var bars = state.eq.bars || [];
