@@ -307,6 +307,9 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </div>
 
+<!-- Now Playing 과 같은 79장 컬렉션·매칭 엔진을 그대로 읽어 턴테이블 라벨 커버에 쓴다 (같은 출처 로컬 파일) -->
+<script src="collection-79.js"></script>
+<script src="matcher.js"></script>
 <script>
 (function(){
   'use strict';
@@ -3570,6 +3573,8 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
   var turntable = (function(){
     var cv, ctx, R = { W: 0, H: 0, dpr: 1 }, ready = false;
     var statL = null, armL = null, discL = null, overL = null, glowL = null, spotSpr = null;
+    var haloL = null;
+    var cover = { img: null, prev: null, fade: 0, info: null, tint: null };
     var G = {};
     var simAudio = null;
     var snd = { bass: 0, mid: 0, high: 0, level: 0 };
@@ -3901,19 +3906,26 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
       lg.addColorStop(0, 'rgba(255,236,206,0.055)'); lg.addColorStop(.45, 'rgba(255,236,206,0)'); lg.addColorStop(1, 'rgba(0,0,0,0.36)');
       c.fillStyle = lg; c.fillRect(-PR, -PR, PR * 2, PR * 2);
 
-      // 그루브 (동심원) — 트랙 밴드 사이에 매끈한 갭
-      var r0 = PR * 0.352, r1 = PR * 0.912, step = Math.max(0.55, PR * 0.00155);
+      // 그루브 (동심원 · repeating-radial-gradient 미세 텍스처) — 트랙 밴드 사이에 매끈한 갭
+      var r0 = PR * 0.352, r1 = PR * 0.912, step = Math.max(0.55, PR * 0.00145);
       var count = Math.floor((r1 - r0) / step);
       for (k = 0; k < count; k++){
         var rr0 = r0 + k * step;
         var light = k % 2 === 0;
-        var aa = light ? (0.024 + rnd() * 0.022) : (0.22 + rnd() * 0.22);
+        var mod = 0.72 + 0.28 * Math.sin(k * 0.37) * Math.sin(k * 0.11 + 0.6);
+        var aa = light ? (0.020 + rnd() * 0.020) * mod : (0.20 + rnd() * 0.20) * mod;
         c.strokeStyle = light ? 'rgba(255,244,226,' + aa.toFixed(3) + ')' : 'rgba(0,0,0,' + aa.toFixed(3) + ')';
         c.lineWidth = 0.55;
         c.beginPath(); c.arc(0, 0, rr0, 0, TAU); c.stroke();
       }
-      // 트랙 사이 갭 (매끈한 검은 띠 + 얇은 하이라이트)
-      [0.492, 0.630, 0.768].forEach(function(gf){
+      // 미세 그루브 하이라이트 — 반복 무늬 위로 얇게 번지는 은빛 결 (표면 미세 요철)
+      for (k = 0; k < count; k += 9){
+        c.strokeStyle = 'rgba(240,232,218,' + (0.030 + 0.020 * Math.sin(k * 0.13)).toFixed(3) + ')';
+        c.lineWidth = 0.5;
+        c.beginPath(); c.arc(0, 0, r0 + k * step, 0, TAU); c.stroke();
+      }
+      // 트랙 사이 갭 (매끈한 검은 띠 + 얇은 하이라이트) + 아웃런 홈
+      [0.492, 0.630, 0.768, 0.862].forEach(function(gf){
         var gr = PR * gf;
         c.strokeStyle = 'rgba(5,5,7,0.88)'; c.lineWidth = PR * 0.008;
         c.beginPath(); c.arc(0, 0, gr, 0, TAU); c.stroke();
@@ -3925,28 +3937,8 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
       c.beginPath(); c.arc(0, 0, PR * 0.347, 0, TAU); c.stroke();
       c.beginPath(); c.arc(0, 0, PR * 0.918, 0, TAU); c.stroke();
 
-      // 스페큘러 하이라이트 — 마주 보는 두 빛 부채꼴 (바이닐 위 창빛)
-      function wedge(cen){
-        var steps = 46, span = 1.02;
-        for (var w = 0; w < steps; w++){
-          var t = -1 + 2 * (w + 0.5) / steps;
-          var ang = cen + t * span;
-          var al = Math.pow(Math.cos(t * Math.PI / 2), 2.6);
-          var g = c.createRadialGradient(0, 0, PR * 0.34, 0, 0, PR * 0.99);
-          g.addColorStop(0, 'rgba(255,232,198,0)');
-          g.addColorStop(.18, 'rgba(255,226,186,' + (0.050 * al).toFixed(4) + ')');
-          g.addColorStop(.46, 'rgba(255,236,204,' + (0.085 * al).toFixed(4) + ')');
-          g.addColorStop(.76, 'rgba(250,226,190,' + (0.060 * al).toFixed(4) + ')');
-          g.addColorStop(1, 'rgba(250,226,190,0)');
-          c.fillStyle = g;
-          c.beginPath(); c.moveTo(0, 0);
-          c.arc(0, 0, PR * 0.99, ang - span / steps * 1.12, ang + span / steps * 1.12);
-          c.closePath(); c.fill();
-        }
-      }
-      c.save(); c.globalCompositeOperation = 'lighter';
-      wedge(-2.36); wedge(-2.36 + Math.PI);
-      c.restore();
+      // 스페큘러(이방성 반사광)는 회전 레이어가 아니라 고정 오버레이(drawOverlay)에 그린다 —
+      // 실제 턴테이블 조명처럼 반사광은 회전하지 않고, 그 아래에서 그루브와 라벨만 돌아간다.
       // 미세한 스크래치/먼지 (아주 옅게)
       for (i = 0; i < 70; i++){
         var srad = PR * (0.36 + rnd() * 0.55);
@@ -4031,29 +4023,262 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
       c.restore();
     }
 
-    /* ---------- 동적 오버레이: 림 그림자 · 창빛 · 비네트 (정적) ---------- */
+    /* ---------- 고정 조명 오버레이 (정적 · 회전하지 않음) ----------
+       실제 오디오룸 턴테이블 조명처럼 반사광은 고정돼 있고, 그 아래에서 그루브와 라벨만 돈다.
+       ① 이방성 바이닐 시인 — 대각선 두 방향(2시~8시 · 10시~4시)의 부드러운 부채꼴 하이라이트
+       ② 웜 아이보리 키라이트(좌상단) + 차가운 블루그레이 림라이트(반대쪽 모서리)
+       ③ 외곽 베벨의 얇은 은색/웜골드 빛 반사 + 드롭 섀도우 ④ 비네트 */
+    function sheenFan(c, cen, halfSpan, peak, r0, r1, r, gcol, b){
+      var steps = 54, span = halfSpan;
+      for (var w = 0; w < steps; w++){
+        var t = -1 + 2 * (w + 0.5) / steps;
+        var ang = cen + t * span;
+        var al = Math.pow(Math.cos(t * Math.PI / 2), 2.4);
+        if (al < 0.004) continue;
+        var gr = c.createRadialGradient(0, 0, r0, 0, 0, r1);
+        gr.addColorStop(0, 'rgba(' + r + ',' + gcol + ',' + b + ',0)');
+        gr.addColorStop(.14, 'rgba(' + r + ',' + gcol + ',' + b + ',' + (peak * 0.36 * al).toFixed(4) + ')');
+        gr.addColorStop(.42, 'rgba(' + r + ',' + gcol + ',' + b + ',' + (peak * al).toFixed(4) + ')');
+        gr.addColorStop(.72, 'rgba(' + r + ',' + gcol + ',' + b + ',' + (peak * 0.70 * al).toFixed(4) + ')');
+        gr.addColorStop(1, 'rgba(' + r + ',' + gcol + ',' + b + ',0)');
+        c.fillStyle = gr;
+        c.beginPath(); c.moveTo(0, 0);
+        c.arc(0, 0, r1, ang - span / steps * 1.18, ang + span / steps * 1.18);
+        c.closePath(); c.fill();
+      }
+    }
+    function edgeLightArc(c, radius, a0, a1, r, gcol, b, peak, width){
+      var n = 64;
+      c.lineCap = 'round';
+      for (var i = 0; i < n; i++){
+        var t = (i + 0.5) / n;
+        var al = Math.pow(Math.sin(Math.PI * t), 1.7) * peak;
+        if (al < 0.003) continue;
+        var s0 = a0 + (a1 - a0) * i / n;
+        var s1 = a0 + (a1 - a0) * (i + 1) / n + 0.006;
+        c.strokeStyle = 'rgba(' + r + ',' + gcol + ',' + b + ',' + al.toFixed(3) + ')';
+        c.lineWidth = width;
+        c.beginPath(); c.arc(0, 0, radius, s0, s1); c.stroke();
+      }
+    }
     function drawOverlay(c){
       var W = R.W, H = R.H, C = G.C, PR = G.PR;
       c.clearRect(0, 0, W, H);
-      // 플래터 가장자리 안쪽 그림자
+
+      // 0) LP 바닥 드롭 섀도우 + 플래터 가장자리 안쪽 그림자(앰비언트 오클루전)
       c.save();
-      c.beginPath(); c.arc(C.x, C.y, PR * 1.01, 0, TAU);
-      var eg = c.createRadialGradient(C.x, C.y, PR * 0.86, C.x, C.y, PR * 1.01);
-      eg.addColorStop(0, 'rgba(0,0,0,0)'); eg.addColorStop(.82, 'rgba(0,0,0,0.16)'); eg.addColorStop(1, 'rgba(0,0,0,0.52)');
+      c.beginPath(); c.arc(C.x + PR * 0.018, C.y + PR * 0.032, PR * 1.08, 0, TAU);
+      var dsg = c.createRadialGradient(C.x + PR * 0.018, C.y + PR * 0.032, PR * 0.90, C.x + PR * 0.018, C.y + PR * 0.032, PR * 1.08);
+      dsg.addColorStop(0, 'rgba(0,0,0,0)'); dsg.addColorStop(.52, 'rgba(0,0,0,0.30)'); dsg.addColorStop(.84, 'rgba(0,0,0,0.44)'); dsg.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = dsg; c.fill();
+      c.restore();
+      c.save();
+      c.beginPath(); c.arc(C.x, C.y, PR * 1.012, 0, TAU);
+      var eg = c.createRadialGradient(C.x, C.y, PR * 0.86, C.x, C.y, PR * 1.012);
+      eg.addColorStop(0, 'rgba(0,0,0,0)'); eg.addColorStop(.80, 'rgba(0,0,0,0.18)'); eg.addColorStop(.95, 'rgba(0,0,0,0.42)'); eg.addColorStop(1, 'rgba(0,0,0,0.62)');
       c.fillStyle = eg; c.fill();
       c.restore();
-      // 창빛 (좌상단 → 우하단 대각선) — 고정된 유리/실내 반사
+
+      // 1) 이방성 바이닐 시인 — 고정된 빛 부채꼴 (2시~8시 · 10시~4시 대각선)
+      c.save();
+      c.translate(C.x, C.y);
+      c.globalCompositeOperation = 'lighter';
+      var rIn = PR * 0.350, rOut = PR * 0.975;
+      // ① 2시(-60°) ↔ 8시(120°): 웜 아이보리 메인 반사
+      sheenFan(c, -Math.PI / 3, 0.60, 0.150, rIn, rOut, 255, 234, 202);
+      sheenFan(c, -Math.PI / 3 + Math.PI, 0.60, 0.115, rIn, rOut, 255, 234, 202);
+      // ② 10시(-150°) ↔ 4시(30°): 살짝 차가운 아이보리-블루 반사
+      sheenFan(c, -Math.PI * 5 / 6, 0.54, 0.100, rIn, rOut, 226, 234, 248);
+      sheenFan(c, Math.PI / 6, 0.54, 0.078, rIn, rOut, 226, 234, 248);
+      // ③ 좁고 선명한 스페큘러 스트리크 (광원의 결)
+      sheenFan(c, -Math.PI / 3 - 0.10, 0.11, 0.085, PR * 0.40, PR * 0.955, 255, 246, 228);
+      sheenFan(c, -Math.PI * 5 / 6 + 0.08, 0.085, 0.060, PR * 0.42, PR * 0.95, 240, 244, 252);
+      // ④ 키라이트 — 좌상단에서 바이닐을 부드럽게 쓸어 내리는 따뜻한 빛
+      var kg = c.createRadialGradient(-PR * 0.62, -PR * 0.72, PR * 0.05, -PR * 0.30, -PR * 0.38, PR * 1.85);
+      kg.addColorStop(0, 'rgba(255,228,184,0.14)');
+      kg.addColorStop(.38, 'rgba(255,220,172,0.055)');
+      kg.addColorStop(.72, 'rgba(255,214,162,0.014)');
+      kg.addColorStop(1, 'rgba(255,214,162,0)');
+      c.fillStyle = kg; c.beginPath(); c.arc(0, 0, PR * 1.02, 0, TAU); c.fill();
+      c.restore();
+
+      // 2) 외곽 베벨 하이라이트 — 얇은 은색/웜골드 빛 반사 (고정)
+      c.save();
+      c.translate(C.x, C.y);
+      c.strokeStyle = 'rgba(255,240,214,0.16)'; c.lineWidth = Math.max(1, PR * 0.0035);
+      c.beginPath(); c.arc(0, 0, PR * 0.996, 0, TAU); c.stroke();
+      c.strokeStyle = 'rgba(0,0,0,0.55)'; c.lineWidth = Math.max(1, PR * 0.0045);
+      c.beginPath(); c.arc(0, 0, PR * 0.990, 0, TAU); c.stroke();
+      // 좌상단 웜골드 베벨 반사 · 우하단 차가운 블루그레이 림라이트
+      edgeLightArc(c, PR * 0.997, -2.78, -1.12, 255, 236, 198, 0.62, Math.max(1.2, PR * 0.0065));
+      edgeLightArc(c, PR * 0.997, 0.32, 2.04, 152, 182, 218, 0.50, Math.max(1.2, PR * 0.0075));
+      // 스트로보 안쪽 림의 옅은 2차 반사
+      edgeLightArc(c, PR * 0.925, -2.60, -1.22, 255, 228, 186, 0.26, Math.max(1, PR * 0.006));
+      edgeLightArc(c, PR * 0.925, 0.52, 1.86, 168, 192, 224, 0.20, Math.max(1, PR * 0.006));
+      c.restore();
+
+      // 3) 창빛 (좌상단 → 우하단 대각선) — 고정된 실내 반사
       c.save();
       c.globalCompositeOperation = 'lighter';
       var wg = c.createLinearGradient(W * 0.05, 0, W * 0.75, H);
-      wg.addColorStop(0, 'rgba(255,238,214,0.055)'); wg.addColorStop(.25, 'rgba(255,238,214,0.018)');
+      wg.addColorStop(0, 'rgba(255,238,214,0.050)'); wg.addColorStop(.25, 'rgba(255,238,214,0.016)');
       wg.addColorStop(.5, 'rgba(255,238,214,0)'); wg.addColorStop(1, 'rgba(0,0,0,0)');
       c.fillStyle = wg; c.fillRect(0, 0, W, H);
       c.restore();
-      // 우하단 모서리 어둠
+
+      // 4) 우하단 모서리 어둠 (비네트)
       var vg = c.createRadialGradient(W * 0.52, H * 0.45, Math.min(W, H) * 0.30, W * 0.52, H * 0.45, Math.max(W, H) * 0.78);
       vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(.62, 'rgba(0,0,0,0.18)'); vg.addColorStop(1, 'rgba(0,0,0,0.62)');
       c.fillStyle = vg; c.fillRect(0, 0, W, H);
+    }
+
+    /* 라벨 위 고정 원형 광택 — 라벨 아트는 LP와 함께 회전하지만 빛 반사는 고정 */
+    function drawLabelGloss(c, alpha){
+      if (!(alpha > 0)) return;
+      var C = G.C, PR = G.PR, LR = PR * 0.335;
+      c.save();
+      c.globalAlpha = alpha;
+      c.beginPath(); c.arc(C.x, C.y, LR * 0.985, 0, TAU); c.clip();
+      // 미세한 빛 기울기 (좌상단 → 우하단)
+      var lg = c.createLinearGradient(C.x - LR, C.y - LR, C.x + LR, C.y + LR);
+      lg.addColorStop(0, 'rgba(255,250,240,0.20)');
+      lg.addColorStop(.30, 'rgba(255,246,232,0.055)');
+      lg.addColorStop(.55, 'rgba(255,255,255,0)');
+      lg.addColorStop(1, 'rgba(0,0,0,0.24)');
+      c.fillStyle = lg; c.fillRect(C.x - LR, C.y - LR, LR * 2, LR * 2);
+      // 좌상단 은은한 원형 광택
+      var hg = c.createRadialGradient(C.x - LR * 0.36, C.y - LR * 0.40, 0, C.x - LR * 0.36, C.y - LR * 0.40, LR * 0.92);
+      hg.addColorStop(0, 'rgba(255,252,244,0.20)');
+      hg.addColorStop(.42, 'rgba(255,248,236,0.05)');
+      hg.addColorStop(1, 'rgba(255,248,236,0)');
+      c.fillStyle = hg; c.beginPath(); c.arc(C.x, C.y, LR * 0.985, 0, TAU); c.fill();
+      c.restore();
+      // 고정된 얇은 원형 하이라이트 아크 (빛이 라벨 가장자리를 스치는 느낌)
+      c.save();
+      c.translate(C.x, C.y);
+      edgeLightArc(c, LR * 0.905, -2.72, -1.30, 255, 246, 224, 0.34, Math.max(1, LR * 0.014));
+      c.restore();
+    }
+
+    /* 입체 금속 스핀들 — 원추형 그림자 + 금속 원판 + 중심 홀 + 작은 하이라이트 점 (고정) */
+    function drawSpindle(c){
+      var C = G.C, PR = G.PR;
+      c.save();
+      // 원추형 그림자
+      var shx = C.x + PR * 0.007, shy = C.y + PR * 0.009;
+      c.beginPath(); c.arc(shx, shy, PR * 0.056, 0, TAU);
+      var sh = c.createRadialGradient(shx, shy, PR * 0.018, shx, shy, PR * 0.056);
+      sh.addColorStop(0, 'rgba(0,0,0,0.62)'); sh.addColorStop(.52, 'rgba(0,0,0,0.30)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = sh; c.fill();
+      // 금속 스핀들 돔
+      c.beginPath(); c.arc(C.x, C.y, PR * 0.038, 0, TAU);
+      var spg = c.createRadialGradient(C.x - PR * 0.013, C.y - PR * 0.015, PR * 0.002, C.x, C.y, PR * 0.040);
+      spg.addColorStop(0, '#fbf6ec'); spg.addColorStop(.24, '#d8d1c2'); spg.addColorStop(.55, '#8b8479'); spg.addColorStop(.86, '#3a3631'); spg.addColorStop(1, '#151312');
+      c.fillStyle = spg; c.fill();
+      c.strokeStyle = 'rgba(0,0,0,0.72)'; c.lineWidth = Math.max(1, PR * 0.0026); c.stroke();
+      // 안쪽 베벨 링
+      c.beginPath(); c.arc(C.x, C.y, PR * 0.027, 0, TAU);
+      c.strokeStyle = 'rgba(255,248,232,0.22)'; c.lineWidth = Math.max(1, PR * 0.002); c.stroke();
+      // 중심 홀
+      c.beginPath(); c.arc(C.x, C.y, PR * 0.012, 0, TAU); c.fillStyle = '#030303'; c.fill();
+      c.beginPath(); c.arc(C.x, C.y, PR * 0.012, 0, TAU); c.strokeStyle = 'rgba(255,240,215,0.18)'; c.lineWidth = 1; c.stroke();
+      // 작은 하이라이트 점 (고정 광원)
+      c.beginPath(); c.arc(C.x - PR * 0.0065, C.y - PR * 0.0075, PR * 0.0038, 0, TAU);
+      c.fillStyle = 'rgba(255,252,244,0.92)'; c.fill();
+      c.restore();
+    }
+
+    /* ---------- 앨범 아트 라벨 (회전 레이어 위에 부드럽게 교체) ---------- */
+    function drawCoverImage(c, img, LR, alpha){
+      if (!img || !(alpha > 0)) return;
+      var iw = img.naturalWidth || img.width || 1, ih = img.naturalHeight || img.height || 1;
+      c.save();
+      c.globalAlpha = alpha;
+      c.beginPath(); c.arc(0, 0, LR, 0, TAU); c.clip();
+      var s = Math.max((LR * 2) / iw, (LR * 2) / ih);
+      var dw = iw * s, dh = ih * s;
+      if (c.imageSmoothingEnabled !== undefined){ c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; }
+      c.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+      // 라벨 가장자리의 안쪽 그림자 (비닐에 눌린 인쇄 라벨 느낌)
+      var ig = c.createRadialGradient(0, 0, LR * 0.80, 0, 0, LR);
+      ig.addColorStop(0, 'rgba(0,0,0,0)'); ig.addColorStop(.86, 'rgba(0,0,0,0.05)'); ig.addColorStop(1, 'rgba(0,0,0,0.30)');
+      c.fillStyle = ig; c.fillRect(-LR, -LR, LR * 2, LR * 2);
+      // 얇은 웜골드 프레임 링 + 밝은 헤어라인
+      c.strokeStyle = 'rgba(0,0,0,0.88)'; c.lineWidth = LR * 0.030;
+      c.beginPath(); c.arc(0, 0, LR * 0.992, 0, TAU); c.stroke();
+      c.strokeStyle = 'rgba(206,166,104,0.82)'; c.lineWidth = LR * 0.024;
+      c.beginPath(); c.arc(0, 0, LR * 0.963, 0, TAU); c.stroke();
+      c.strokeStyle = 'rgba(255,246,224,0.30)'; c.lineWidth = Math.max(1, LR * 0.006);
+      c.beginPath(); c.arc(0, 0, LR * 0.944, 0, TAU); c.stroke();
+      c.restore();
+    }
+    function extractTint(img){
+      try {
+        var cv = document.createElement('canvas');
+        cv.width = 12; cv.height = 12;
+        var x = cv.getContext('2d');
+        x.drawImage(img, 0, 0, 12, 12);
+        var d = x.getImageData(0, 0, 12, 12).data;
+        var r = 0, g = 0, b = 0, w = 0;
+        for (var i = 0; i < d.length; i += 4){
+          var rr0 = d[i], gg = d[i + 1], bb = d[i + 2];
+          var mx = Math.max(rr0, gg, bb), mn = Math.min(rr0, gg, bb);
+          var sat = mx ? (mx - mn) / mx : 0;
+          var lum = (rr0 * 0.299 + gg * 0.587 + bb * 0.114) / 255;
+          var wt = (0.15 + sat) * (lum > 0.12 && lum < 0.94 ? 1 : 0.15);
+          r += rr0 * wt; g += gg * wt; b += bb * wt; w += wt;
+        }
+        if (w <= 0) return null;
+        return [Math.round(r / w), Math.round(g / w), Math.round(b / w)];
+      } catch (e) { return null; }   // cross-origin 이미지는 캔버스가 오염돼 읽을 수 없음 → 웜골드 폴백
+    }
+    /* ---------- 앨범 아트 색감 후광 (고정 · 반투명 0.5 레이어) ---------- */
+    function buildHalo(){
+      if (!haloL) return;
+      var g = haloL.x, W = R.W, H = R.H, C = G.C, PR = G.PR;
+      g.setTransform(0.5, 0, 0, 0.5, 0, 0);
+      g.clearRect(0, 0, W, H);
+      if (!cover.img) return;
+      var tint = cover.tint || [232, 170, 96];
+      // 앨범 아트 색감을 웜골드 방 조명과 부드럽게 섞기
+      var r = Math.round(tint[0] * 0.62 + 236 * 0.38);
+      var gc = Math.round(tint[1] * 0.62 + 176 * 0.38);
+      var b = Math.round(tint[2] * 0.62 + 104 * 0.38);
+      var lum = (r * 0.299 + gc * 0.587 + b * 0.114);
+      if (lum < 110){
+        var k = 110 / Math.max(1, lum);
+        var lift = function(v){ return Math.min(255, Math.round(v * (0.4 + 0.6 * k))); };
+        r = lift(r); gc = lift(gc); b = lift(b);
+      }
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      var rg = g.createRadialGradient(C.x, C.y, PR * 0.86, C.x, C.y, PR * 1.50);
+      rg.addColorStop(0, 'rgba(' + r + ',' + gc + ',' + b + ',0)');
+      rg.addColorStop(.14, 'rgba(' + r + ',' + gc + ',' + b + ',0.30)');
+      rg.addColorStop(.38, 'rgba(' + r + ',' + gc + ',' + b + ',0.17)');
+      rg.addColorStop(.70, 'rgba(' + r + ',' + gc + ',' + b + ',0.060)');
+      rg.addColorStop(1, 'rgba(' + r + ',' + gc + ',' + b + ',0)');
+      g.fillStyle = rg; g.beginPath(); g.arc(C.x, C.y, PR * 1.52, 0, TAU); g.fill();
+      // 따뜻한 웜골드 저역 후광 (앨범 색이 차갑더라도 방 온도와 어우러지게)
+      var wg2 = g.createRadialGradient(C.x, C.y, PR * 0.90, C.x, C.y, PR * 1.30);
+      wg2.addColorStop(0, 'rgba(255,196,128,0)');
+      wg2.addColorStop(.22, 'rgba(255,196,128,0.12)');
+      wg2.addColorStop(1, 'rgba(255,196,128,0)');
+      g.fillStyle = wg2; g.beginPath(); g.arc(C.x, C.y, PR * 1.32, 0, TAU); g.fill();
+      g.restore();
+    }
+    function setCover(img, info){
+      if (!img){ clearCover(); return; }
+      cover.prev = cover.img;
+      cover.img = img;
+      cover.fade = 0;
+      cover.info = info || {};
+      cover.tint = extractTint(img);
+      buildHalo();
+    }
+    function clearCover(){
+      cover.img = null; cover.prev = null; cover.fade = 0; cover.info = null; cover.tint = null;
+      buildHalo();
     }
 
     /* ---------- 발광 레이어 (소리 반응 · 낮은 해상도 0.5) ---------- */
@@ -4116,11 +4341,13 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
       discL = makeLayer(D, D, dpr);
       drawDisc(discL);
 
-      // 오버레이 · 발광
+      // 오버레이 · 발광 · 앨범 색 후광
       overL = makeLayer(W, H, dpr);
       drawOverlay(overL.x);
       glowL = makeLayer(W, H, 0.5);
       drawGlow(glowL.x);
+      haloL = makeLayer(W, H, 0.5);
+      buildHalo();
       spotSpr = makeSpr(64, [[0, 'rgba(255,246,226,0.98)'], [.16, 'rgba(255,214,150,0.72)'], [.42, 'rgba(240,160,84,0.20)'], [1, 'rgba(240,160,84,0)']]);
     }
 
@@ -4145,22 +4372,44 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
       var angle = TAU * (33.333 / 60) * t + 0.0024 * Math.sin(TAU * 0.42 * t) + 0.0012 * Math.sin(TAU * 1.27 * t + 1.0);
       tt.angle = angle;
 
+      // 앨범 아트 라벨 페이드 (곡이 바뀌면 0.75초 동안 부드럽게 교체)
+      if (cover.img && cover.fade < 1) cover.fade = Math.min(1, cover.fade + dt / 0.75);
+      if (cover.fade >= 1) cover.prev = null;
+
       c.setTransform(R.dpr, 0, 0, R.dpr, 0, 0);
       c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
       c.drawImage(statL.c, 0, 0, W, H);
 
-      // 회전하는 바이닐
+      // LP 뒤쪽/아래쪽 앨범 아트 색감 후광 (고정)
+      if (haloL && cover.img && cover.fade > 0){
+        c.save();
+        c.globalCompositeOperation = 'lighter';
+        c.globalAlpha = 0.85 * cover.fade;
+        c.drawImage(haloL.c, 0, 0, W, H);
+        c.restore();
+      }
+
+      // 회전하는 바이닐 + 앨범 아트 라벨(함께 회전)
       c.save();
       c.translate(C.x, C.y);
       c.rotate(angle);
       c.drawImage(discL.c, -discL.w / 2, -discL.h / 2, discL.w, discL.h);
+      if (cover.img && cover.fade > 0){
+        var LR = PR * 0.335;
+        if (cover.prev) drawCoverImage(c, cover.prev, LR, 1);
+        drawCoverImage(c, cover.img, LR, cover.fade);
+      }
       c.restore();
 
       // 톤암 (플래터 위에 놓임)
       c.drawImage(armL.c, 0, 0, W, H);
 
-      // 림 그림자 · 창빛 · 비네트
+      // 고정 조명 오버레이 (이방성 시인 · 베벨 하이라이트 · 비네트)
       c.drawImage(overL.c, 0, 0, W, H);
+
+      // 앨범 아트 라벨 위 고정 원형 광택 + 입체 금속 스핀들 (고정)
+      if (cover.img && cover.fade > 0) drawLabelGloss(c, cover.fade);
+      drawSpindle(c);
 
       // 소리 반응 발광 (스트로보 · 앰비언트)
       c.globalCompositeOperation = 'lighter';
@@ -4190,11 +4439,23 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
       simAudio: function(o){
         simAudio = o ? { bass: o.bass || 0, mid: o.mid || 0, high: o.high || 0, level: (typeof o.level === 'number' ? o.level : 0) } : null;
       },
+      setCover: setCover,
+      clearCover: clearCover,
+      coverInfo: function(){
+        return {
+          active: !!cover.img, fade: +cover.fade.toFixed(2),
+          title: (cover.info && cover.info.title) || '', artist: (cover.info && cover.info.artist) || '',
+          album: (cover.info && cover.info.album) || '', from: (cover.info && cover.info.from) || '',
+          url: (cover.info && cover.info.url) || '', tint: cover.tint
+        };
+      },
       debug: function(){
         return {
           bass: snd.bass, mid: snd.mid, high: snd.high, level: snd.level,
           strobe: tt.strobe, glow: tt.glow, angle: tt.angle,
           rpm: 33.333, discRadius: G.PR ? +G.PR.toFixed(1) : 0, discCx: G.C ? +G.C.x.toFixed(1) : 0, discCy: G.C ? +G.C.y.toFixed(1) : 0,
+          labelRadius: G.PR ? +(G.PR * 0.335).toFixed(1) : 0,
+          cover: { active: !!cover.img, fade: +cover.fade.toFixed(2), from: (cover.info && cover.info.from) || '', title: (cover.info && cover.info.title) || '' },
           pad: G.land !== undefined ? (G.land ? 'landscape' : 'portrait') : ''
         };
       },
@@ -4505,6 +4766,405 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
   })();
 
   /* ============================================================
+     지금 듣는 음악 → 턴테이블 중앙 라벨 앨범아트
+     — index.html(Now Playing)과 같은 ntfy.sh 원격 방 코드(localStorage np:room · ?room=)를 구독하고,
+       같은 79장 컬렉션 우선 매칭 + 다단계 커버 폴백(iTunes → Deezer → MusicBrainz/Cover Art Archive)을 쓴다.
+       방 코드는 공개 저장소에 하드코딩하지 않는다 — iPad 의 Now Playing 에 저장된 np:room 을 같은 출처라 그대로 읽는다.
+       ?artist=&title=&album=&art= (Shazam 단축어 URL 형식) 도 index.html 처럼 그대로 받는다.
+     ============================================================ */
+  var nowPlaying = (function(){
+    var STORE_ROOM = 'np:room';
+    var ROOM_RE = /^[a-zA-Z0-9_-]{4,64}$/;
+    var NTFY_SSE_BASE = 'https://ntfy.sh/';
+    var REMOTE_RETRY_MS = 5000;
+    var ITUNES_SEARCH = 'https://itunes.apple.com/search';
+    var DEEZER_SEARCH = 'https://api.deezer.com/search';
+    var MUSICBRAINZ_WS = 'https://musicbrainz.org/ws/2/';
+    var COVERART_BASE = 'https://coverartarchive.org/release/';
+    var COVER_STAGES = ['itunes', 'deezer', 'musicbrainz'];
+    var ITUNES_TIMEOUT_MS = 4000, DEEZER_TIMEOUT_MS = 5000, MUSICBRAINZ_TIMEOUT_MS = 6000;
+    var COLLECTION = Array.isArray(window.USER_COLLECTION) ? window.USER_COLLECTION.slice() : [];
+    var Matcher = window.NowPlayingMatcher;
+    var matcher = (Matcher && COLLECTION.length) ? Matcher.createMatcher(COLLECTION) : null;
+
+    var room = '', es = null, retryTimer = null, seq = 0, curKey = '', curTrack = null;
+    var pendingTrack = null, applyTimer = null, jsonpSeq = 0;
+    var state = { remote: 'off', source: '', result: '' };
+
+    function safeGet(k){ try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+    function safeSet(k, v){ try { localStorage.setItem(k, v); } catch (e) {} }
+    function pickText(v){ return (typeof v === 'string' || typeof v === 'number') ? String(v).trim() : ''; }
+    function normalizeRoom(v){
+      var s = String(v == null ? '' : v).trim();
+      return ROOM_RE.test(s) ? s : '';
+    }
+
+    /* ---------- 원격 메시지 파싱 (index.html 과 동일: JSON · 쿼리 문자열 · "||" / " - " 구분자) ---------- */
+    function pickRemotePayload(o){
+      if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+      var p = {
+        artist: pickText(o.artist || o.artistName),
+        title: pickText(o.title || o.track || o.trackName),
+        album: pickText(o.album || o.albumName || o.collectionName),
+        art: pickText(o.art || o.artwork || o.artworkUrl || o.image || o.cover)
+      };
+      return (p.artist || p.title) ? p : null;
+    }
+    function parseRemoteMessage(input){
+      var raw = String(input == null ? '' : input).trim();
+      if (!raw) return null;
+      if (raw.charAt(0) === '{' || raw.charAt(0) === '['){
+        var obj = null;
+        try { obj = JSON.parse(raw); } catch (e) { obj = null; }
+        if (obj && typeof obj === 'object' && !Array.isArray(obj)){
+          var ev = pickText(obj.event).toLowerCase();
+          if (ev && ev !== 'message') return null;
+          if (typeof obj.message === 'string') return parseRemoteMessage(obj.message);
+          return pickRemotePayload(obj);
+        }
+      }
+      if (raw.charAt(0) === '"' && raw.charAt(raw.length - 1) === '"'){
+        try { return parseRemoteMessage(JSON.parse(raw)); } catch (e) {}
+      }
+      if (raw.indexOf('=') >= 0 && raw.indexOf('||') < 0 && raw.indexOf(' - ') < 0){
+        try {
+          var qs = new URLSearchParams(raw.charAt(0) === '?' ? raw.slice(1) : raw);
+          var q = { artist: pickText(qs.get('artist')), title: pickText(qs.get('title')), album: pickText(qs.get('album')), art: pickText(qs.get('art')) };
+          if (q.artist || q.title) return q;
+        } catch (e) {}
+      }
+      var sep = raw.indexOf('||') >= 0 ? '||' : (raw.indexOf(' - ') >= 0 ? ' - ' : '');
+      if (sep){
+        var at = raw.indexOf(sep);
+        var a = raw.slice(0, at).trim();
+        var t = raw.slice(at + sep.length).trim();
+        if (a && t) return { artist: a, title: t, album: '', art: '' };
+      }
+      return null;
+    }
+
+    /* ---------- 커버 검색 (index.html 의 다단계 폴백 로직 그대로) ---------- */
+    function hasHangul(s){ return /[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7A3]/.test(String(s || '')); }
+    function itunesArtworkHiRes(u){ return String(u || '').replace(/100x100(bb)?/, '600x600bb'); }
+    function normKey(s){
+      s = String(s == null ? '' : s).toLowerCase();
+      try { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) {}
+      return s.replace(/[^a-z0-9\u3131-\u318e\uac00-\ud7a3]+/g, '');
+    }
+    function matchScore(artistName, trackName, collectionName, artist, title, album){
+      var ra = normKey(artistName), rt = normKey(trackName), rc = normKey(collectionName);
+      var na = normKey(artist), nt = normKey(title), nal = normKey(album);
+      function hit(x, y){ return !!x && !!y && (x.indexOf(y) >= 0 || y.indexOf(x) >= 0); }
+      var sc = 0;
+      if (hit(ra, na)) sc += 2;
+      if (hit(rt, nt)) sc += 2;
+      if (hit(rc, nt)) sc += 1;
+      if (hit(rc, nal)) sc += 2;
+      if (nt && rt === nt) sc += 1;
+      return sc;
+    }
+    function fetchJsonTimeout(url, ms){
+      return new Promise(function(resolve, reject){
+        var settled = false;
+        var timer = setTimeout(function(){ if (!settled){ settled = true; reject(new Error('timeout')); } }, ms);
+        function done(ok, val){
+          if (settled) return;
+          settled = true; clearTimeout(timer);
+          if (ok) resolve(val); else reject(val);
+        }
+        if (typeof fetch !== 'function'){ done(false, new Error('no_fetch')); return; }
+        var p;
+        try { p = fetch(url); } catch (e) { done(false, e); return; }
+        Promise.resolve(p).then(function(res){
+          if (!res || !res.ok) throw new Error('http');
+          return res.json();
+        }).then(function(data){ done(true, data); }, function(err){ done(false, err); });
+      });
+    }
+    function itunesSearchOnce(term, entity, country, artist, title, album){
+      var url = ITUNES_SEARCH + '?term=' + encodeURIComponent(term) + '&entity=' + entity + '&limit=3&country=' + country;
+      return fetchJsonTimeout(url, ITUNES_TIMEOUT_MS).then(function(data){
+        var rows = (data && Array.isArray(data.results)) ? data.results : [];
+        var best = null, bestScore = -1;
+        for (var i = 0; i < rows.length; i++){
+          var row = rows[i];
+          if (!row || !row.artworkUrl100) continue;
+          var sc = matchScore(row.artistName, row.trackName, row.collectionName, artist, title, album);
+          if (sc > bestScore){ bestScore = sc; best = row; }
+        }
+        return best ? itunesArtworkHiRes(best.artworkUrl100) : '';
+      });
+    }
+    function fetchItunesArtwork(artist, album, title){
+      var a = String(artist || '').trim(), al = String(album || '').trim(), t = String(title || '').trim();
+      if (!a && !t) return Promise.resolve('');
+      var countries = hasHangul(a + ' ' + al + ' ' + t) ? ['KR', 'US', 'JP'] : ['US', 'KR', 'JP'];
+      var steps = [];
+      for (var i = 0; i < countries.length; i++){
+        if (al) steps.push({ term: (a + ' ' + al).trim(), entity: 'album', country: countries[i] });
+        if (t) steps.push({ term: (a + ' ' + t).trim(), entity: 'song', country: countries[i] });
+      }
+      var idx = 0;
+      function next(){
+        if (idx >= steps.length) return Promise.resolve('');
+        var s = steps[idx++];
+        return itunesSearchOnce(s.term, s.entity, s.country, a, t, al).catch(function(){ return ''; }).then(function(u){
+          return u || next();
+        });
+      }
+      return next();
+    }
+    function jsonpLoad(baseUrl, timeoutMs, onDone){
+      var doc = (typeof document !== 'undefined') ? document : null;
+      if (!doc || !doc.createElement || !doc.head){ onDone(null); return; }
+      var cbName = '__npMaxJsonpCb' + (++jsonpSeq);
+      var script = doc.createElement('script');
+      var finished = false;
+      var timer = null;
+      function cleanup(){
+        if (timer){ clearTimeout(timer); timer = null; }
+        try { delete window[cbName]; } catch (e) { try { window[cbName] = undefined; } catch (e2) {} }
+        script.onload = null; script.onerror = null;
+        if (script.parentNode) script.parentNode.removeChild(script);
+      }
+      function finish(data){
+        if (finished) return;
+        finished = true;
+        cleanup();
+        onDone(data);
+      }
+      window[cbName] = function(data){ finish(data); };
+      script.async = true;
+      script.onerror = function(){ finish(null); };
+      timer = setTimeout(function(){ finish(null); }, timeoutMs || DEEZER_TIMEOUT_MS);
+      script.src = baseUrl + '&callback=' + encodeURIComponent(cbName);
+      (doc.head || doc.documentElement).appendChild(script);
+    }
+    function deezerPickCover(data, artist, title){
+      var rows = (data && Array.isArray(data.data)) ? data.data : [];
+      var best = '', bestScore = -1;
+      for (var i = 0; i < rows.length; i++){
+        var r = rows[i] || {};
+        var alb = r.album || {};
+        var url = alb.cover_xl || alb.cover_big || alb.cover_medium || '';
+        if (!url) continue;
+        var sc = matchScore(r.artist && r.artist.name, r.title, alb.title, artist, title, '');
+        if (sc > bestScore){ bestScore = sc; best = url; }
+      }
+      return best;
+    }
+    function fetchDeezerCover(artist, album, title){
+      var a = String(artist || '').trim(), t = String(title || '').trim(), al = String(album || '').trim();
+      if (!a && !t) return Promise.resolve('');
+      var term = (a + ' ' + (t || al)).trim();
+      var url = DEEZER_SEARCH + '?q=' + encodeURIComponent(term) + '&limit=5&output=jsonp';
+      return new Promise(function(resolve){
+        try {
+          jsonpLoad(url, DEEZER_TIMEOUT_MS, function(data){ resolve(deezerPickCover(data, a, t)); });
+        } catch (e) { resolve(''); }
+      });
+    }
+    function mbQuote(s){ return '"' + String(s || '').replace(/["\\]/g, ' ').trim() + '"'; }
+    function mbAddIds(out, seen, id){ if (id && !seen[id]){ seen[id] = 1; out.push(id); } }
+    function mbReleaseIds(data){
+      var out = [], seen = {}, rs = data && data.releases;
+      if (Array.isArray(rs)) for (var i = 0; i < rs.length; i++) if (rs[i]) mbAddIds(out, seen, rs[i].id);
+      return out;
+    }
+    function mbRecordingReleaseIds(data){
+      var out = [], seen = {}, recs = data && data.recordings;
+      if (Array.isArray(recs)){
+        for (var i = 0; i < recs.length; i++){
+          var rels = recs[i] && recs[i].releases;
+          if (Array.isArray(rels)) for (var j = 0; j < rels.length; j++) if (rels[j]) mbAddIds(out, seen, rels[j].id);
+        }
+      }
+      return out;
+    }
+    function probeCoverUrl(url, ms){
+      return new Promise(function(resolve){
+        if (typeof fetch !== 'function'){ resolve(true); return; }
+        var settled = false;
+        var timer = setTimeout(function(){ if (!settled){ settled = true; resolve(true); } }, ms);
+        function done(v){ if (!settled){ settled = true; clearTimeout(timer); resolve(v); } }
+        var p;
+        try { p = fetch(url, { method: 'HEAD' }); } catch (e) { done(true); return; }
+        Promise.resolve(p).then(function(res){ done(!!(res && res.ok)); }, function(){ done(true); });
+      });
+    }
+    function fetchMusicBrainzCover(artist, album, title){
+      var a = String(artist || '').trim(), t = String(title || '').trim(), al = String(album || '').trim();
+      if (!a && !t) return Promise.resolve('');
+      var relTerm = al || t;
+      if (!relTerm) return Promise.resolve('');
+      var releaseUrl = MUSICBRAINZ_WS + 'release/?query=' + encodeURIComponent('artist:' + mbQuote(a) + ' AND release:' + mbQuote(relTerm)) + '&fmt=json&limit=3';
+      var recUrl = MUSICBRAINZ_WS + 'recording/?query=' + encodeURIComponent('artist:' + mbQuote(a) + ' AND recording:' + mbQuote(t)) + '&fmt=json&limit=3';
+      function wait(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+      function tryCandidates(ids, k){
+        if (k >= ids.length || k >= 5) return Promise.resolve('');
+        var url = COVERART_BASE + encodeURIComponent(ids[k]) + '/front-500';
+        return probeCoverUrl(url, MUSICBRAINZ_TIMEOUT_MS).then(function(ok){ return ok ? url : tryCandidates(ids, k + 1); });
+      }
+      return fetchJsonTimeout(releaseUrl, MUSICBRAINZ_TIMEOUT_MS).then(mbReleaseIds, function(){ return []; }).then(function(ids){
+        if (ids.length) return ids;
+        if (!t) return [];
+        return wait(800).then(function(){ return fetchJsonTimeout(recUrl, MUSICBRAINZ_TIMEOUT_MS); }).then(mbRecordingReleaseIds, function(){ return []; });
+      }).then(function(ids){ return ids.length ? tryCandidates(ids, 0) : ''; });
+    }
+
+    /* 이미지 로드 성공해야 다음 단계로 넘어간다 (index.html 의 onerror 체이닝과 같은 동작) */
+    function loadImage(url, ms){
+      return new Promise(function(resolve, reject){
+        var img = new Image();
+        var done = false;
+        var timer = setTimeout(function(){ if (!done){ done = true; reject(new Error('timeout')); } }, ms || 8000);
+        img.onload = function(){ if (done) return; done = true; clearTimeout(timer); resolve(img); };
+        img.onerror = function(){ if (done) return; done = true; clearTimeout(timer); reject(new Error('error')); };
+        try { img.src = url; } catch (e){ done = true; clearTimeout(timer); reject(e); }
+      });
+    }
+    function resolveCover(t, token){
+      state.result = 'loading';
+      var rec = null;
+      if (matcher){
+        var m = matcher.match({ artist: t.artist, title: t.title, album: t.album });
+        if (m && m.matched && m.record) rec = m.record;
+      }
+      // index.html showRecognition 과 같은 우선순위: 보유 컬렉션 공식 커버 → 메시지의 art → iTunes → Deezer → MusicBrainz
+      var first = null;
+      if (rec && rec.coverFile) first = { url: rec.coverFile, from: 'collection' };
+      else if (t.art) first = { url: t.art, from: 'art' };
+
+      function done(res){
+        if (token !== seq) return;
+        if (res && res.img){
+          state.result = 'ok';
+          turntable.setCover(res.img, { title: t.title, artist: t.artist, album: t.album, from: res.from, url: res.url });
+        } else {
+          state.result = 'none';
+        }
+      }
+      function tryStages(i){
+        if (token !== seq || i >= COVER_STAGES.length) return Promise.resolve(null);
+        var stage = COVER_STAGES[i];
+        var p;
+        if (stage === 'itunes') p = fetchItunesArtwork(t.artist, t.album, t.title);
+        else if (stage === 'deezer') p = fetchDeezerCover(t.artist, t.album, t.title);
+        else p = fetchMusicBrainzCover(t.artist, t.album, t.title);
+        return Promise.resolve(p).catch(function(){ return ''; }).then(function(url){
+          if (token !== seq) return null;
+          if (!url) return tryStages(i + 1);
+          return loadImage(url, 8000).then(function(img){
+            return { img: img, url: url, from: stage };
+          }, function(){ return tryStages(i + 1); });
+        });
+      }
+      if (first){
+        loadImage(first.url, 8000).then(function(img){
+          done({ img: img, url: first.url, from: first.from });
+        }, function(){
+          tryStages(0).then(done);
+        });
+      } else {
+        tryStages(0).then(done);
+      }
+    }
+    function applyTrack(t, src){
+      if (!t || (!t.artist && !t.title)) return;
+      var key = [t.artist || '', t.title || '', t.album || '', t.art || ''].join('|');
+      if (key === curKey) return;
+      curKey = key; curTrack = t; state.source = src || ''; seq++;
+      resolveCover(t, seq);
+    }
+
+    /* ---------- ntfy.sh SSE 원격 수신 (index.html 과 같은 방·같은 프로토콜) ---------- */
+    function closeRemote(){
+      if (retryTimer){ clearTimeout(retryTimer); retryTimer = null; }
+      if (es){
+        var old = es; es = null;
+        old.onopen = null; old.onerror = null; old.onmessage = null;
+        try { old.close(); } catch (e) {}
+      }
+    }
+    function scheduleRemoteReconnect(r){
+      if (retryTimer) return;
+      retryTimer = setTimeout(function(){
+        retryTimer = null;
+        if (room !== r || es) return;
+        connect(r);
+      }, REMOTE_RETRY_MS);
+    }
+    function connect(r){
+      r = normalizeRoom(r);
+      if (!r){ closeRemote(); room = ''; state.remote = 'off'; return; }
+      if (es && room === r && es.readyState !== 2) return;
+      closeRemote();
+      room = r;
+      if (typeof window.EventSource !== 'function'){ state.remote = 'retry'; scheduleRemoteReconnect(r); return; }
+      state.remote = 'connecting';
+      var sock = null;
+      // since=12h: 잠시 화면을 껐다 켜도 ntfy 캐시에서 마지막 곡을 바로 되감아 라벨에 올린다
+      try { sock = new window.EventSource(NTFY_SSE_BASE + r + '/sse?since=12h'); } catch (e) { sock = null; }
+      if (!sock){ state.remote = 'retry'; scheduleRemoteReconnect(r); return; }
+      es = sock;
+      sock.onopen = function(){ if (es !== sock) return; state.remote = 'open'; };
+      sock.onerror = function(){
+        if (es !== sock) return;
+        if (sock.readyState === 2){
+          try { sock.close(); } catch (e) {}
+          es = null; state.remote = 'retry'; scheduleRemoteReconnect(r);
+        } else {
+          state.remote = 'retry';
+        }
+      };
+      sock.onmessage = function(ev){
+        if (es !== sock) return;
+        var p = parseRemoteMessage(ev.data);
+        if (!p) return;
+        pendingTrack = { artist: p.artist, title: p.title, album: p.album || '', art: p.art || '' };
+        clearTimeout(applyTimer);
+        applyTimer = setTimeout(function(){
+          var t = pendingTrack; pendingTrack = null;
+          if (t) applyTrack(t, 'remote');
+        }, 380);
+      };
+    }
+    function ensure(){
+      if (es) return;
+      if (!room) room = normalizeRoom(safeGet(STORE_ROOM));
+      if (room) connect(room);
+    }
+    function init(){
+      try {
+        var params = new URLSearchParams(location.search || '');
+        var qr = normalizeRoom(params.get('room'));
+        if (qr){ room = qr; safeSet(STORE_ROOM, qr); }
+        var q = {
+          artist: pickText(params.get('artist')), title: pickText(params.get('title')),
+          album: pickText(params.get('album')), art: pickText(params.get('art'))
+        };
+        if (q.artist || q.title) applyTrack(q, 'url');
+      } catch (e) {}
+      if (current === 'turntable') ensure();
+    }
+
+    try {
+      window.__ambientNowPlaying = {
+        setTrack: function(o){
+          applyTrack({ artist: pickText(o && o.artist), title: pickText(o && o.title), album: pickText(o && o.album), art: pickText(o && o.art) }, 'test');
+        },
+        clear: function(){ curKey = ''; curTrack = null; seq++; state.result = ''; turntable.clearCover(); },
+        connect: function(r){ r = normalizeRoom(r); if (r){ room = r; connect(r); } return room; },
+        state: function(){
+          return { room: room, remote: state.remote, source: state.source, result: state.result, track: curTrack, cover: turntable.coverInfo() };
+        }
+      };
+    } catch (e) {}
+
+    return { init: init, ensure: ensure };
+  })();
+
+  /* ============================================================
      장면 매니저
      ============================================================ */
   var scenes = { vu: vu, tube: tube, rain: rain, ember: ember, 'real-fire': realFire, turntable: turntable, scope: scope };
@@ -4534,6 +5194,7 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
   }
 
   var current = SCENES.indexOf(settings.scene) >= 0 ? settings.scene : 'vu';
+  nowPlaying.init();   // ?artist=… · 저장된 np:room 연결 (턴테이블 장면이면 바로)
   var leaving = null;
   var leavingTimer = null;
 
@@ -4576,6 +5237,7 @@ button{font:inherit; color:inherit; background:none; border:0; cursor:pointer; -
     saveSettings();
     updateSceneUI();
     if (scenes[id] && typeof scenes[id].enter === 'function') scenes[id].enter();
+    if (id === 'turntable') nowPlaying.ensure();
   }
   function stepScene(dir){
     var i = SCENES.indexOf(current);
