@@ -668,7 +668,7 @@ option{background:#14161c; color:#f4ede2}
   var EQ_FLOOR_RISE = 0.012;           // 바닥값이 방·기기 잡음을 따라 천천히 올라가는 속도 (byte/frame ≈ 0.7/s)
   var EQ_GAIN = 1.5;                   // 일반 방 볼륨에서도 잘 움직이도록 하는 감도
   var EQ_MIN_H = 0.08;
-  var EQ_DEAD_ZERO_MS = 1500;          // 라이브인데 스펙트럼이 디지털 0으로 이만큼 이어지면 '마이크 음소거/무음'으로 판정해 탭 대기로 내린다
+  var EQ_DEAD_ZERO_MS = 35000;         // 라이브인데 스펙트럼이 디지털 0으로 35초 이어지면 '마이크 음소거/무음'으로 판정해 탭 대기로 내린다 (이후에도 소리가 다시 들어오면 자동 복귀)
   var PLAY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13l11-6.5z"/></svg>';
   var PAUSE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="5" width="3.6" height="14" rx="1" fill="currentColor"/><rect x="13.4" y="5" width="3.6" height="14" rx="1" fill="currentColor"/></svg>';
 
@@ -1618,6 +1618,7 @@ option{background:#14161c; color:#f4ede2}
     }
     state.eq.live = true;
     state.eq.needGesture = false;
+    state.eq.stalled = false;
     state.eq.silentSince = 0;
     ensureEqLoop();
     updateEqUI();
@@ -1785,6 +1786,21 @@ option{background:#14161c; color:#f4ede2}
       state.eq.needGesture = true;
       updateEqUI();
     }
+    // 무음(음소거)으로 판정되어 대기(stalled) 중이어도, 같은 마이크 스트림·같은 컨텍스트의 스펙트럼을 살짝 들여다본다.
+    // 소리(peakByte > 1)가 다시 들어오면 사용자 탭 없이 라이브(● MIC)로 자동 복귀한다 —
+    // getUserMedia 재호출·AudioContext 재생성은 하지 않는다(기존 iOS 안전 원칙 그대로).
+    var stalledProbe = !liveOk && !!(state.eq.stalled && state.eq.wanted && an && eqCtxRunning() && !state.eq.micMuted);
+    var stalledPeak = -1;
+    if (stalledProbe && typeof an.getByteFrequencyData === 'function'){
+      try {
+        var sbins = an.frequencyBinCount || (an.fftSize ? Math.floor(an.fftSize / 2) : 512);
+        var sdata = state.eq.freq;
+        if (!sdata || sdata.length !== sbins) sdata = state.eq.freq = new Uint8Array(sbins);
+        an.getByteFrequencyData(sdata);
+        stalledPeak = 0;
+        for (var sb = 0; sb < sbins; sb++){ if (sdata[sb] > stalledPeak) stalledPeak = sdata[sb]; }
+      } catch (e) { stalledPeak = -1; }
+    }
     var peakByte = -1;
     if (liveOk && typeof an.getByteFrequencyData === 'function'){
       var bins = an.frequencyBinCount || (an.fftSize ? Math.floor(an.fftSize / 2) : 512);
@@ -1836,10 +1852,11 @@ option{background:#14161c; color:#f4ede2}
         target[i] = 0.06 + 0.22 * env * (0.62 * w1 + 0.38 * w2);
       }
     }
-    // 죽은 마이크 감지: 라이브인데 스펙트럼이 통째로 디지털 0(또는 1 이하)으로 이어지면 —
+    // 죽은 마이크 감지: 라이브인데 스펙트럼이 통째로 디지털 0(또는 1 이하)으로 35초 이어지면 —
     // iPadOS 사파리가 마이크를 음소거(빗금 마이크 아이콘)했거나 스트림이 굳은 상태다.
     // 여기서 자동으로 getUserMedia 를 반복 호출하지 않는다(사파리가 반복 재획득에 더 강하게 mute 함).
-    // 대신 대기(wait)로 내려 ambient 모션 + '탭하여 마이크 다시 연결' 안내를 띄우고, 정우님이 한 번 탭할 때만 새로 잡는다.
+    // 대신 대기(wait)로 내려 ambient 모션 + '탭하여 마이크 다시 연결' 안내를 띄우고,
+    // 소리가 다시 들어오면 stalledProbe 가 감지해 자동 복귀, 안 들어오면 정우님이 한 번 탭할 때만 새로 잡는다.
     if (liveOk){
       state.eq.lastPeak = peakByte < 0 ? 0 : peakByte;
       if (peakByte < 0){
@@ -1881,6 +1898,12 @@ option{background:#14161c; color:#f4ede2}
       }
     }
     state.eq.raf = requestAnimationFrame(eqTick);
+    if (stalledProbe && stalledPeak > 1){
+      // 소리 재유입 → 탭 없이 라이브 복귀 (raf 를 먼저 예약해 두었으므로 eqGoLive→ensureEqLoop 가 루프를 중복 예약하지 않는다)
+      state.eq.stalled = false;
+      state.eq.silentSince = 0;
+      eqGoLive();
+    }
   }
   function eqInit(){
     eqBuildBars();
