@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>SA-16 responsive preview</title>
+<style>
+  html,body{margin:0;background:#141210;color:#c9b48a;font:13px -apple-system,'Apple SD Gothic Neo',sans-serif}
+  .grid{display:flex;flex-wrap:wrap;gap:16px;padding:14px}
+  .cell{background:#0a0908;border:1px solid #33291d;border-radius:8px;padding:8px}
+  .cap{padding:2px 4px 8px;letter-spacing:.04em;font-size:12px}
+  .frame{position:relative;overflow:hidden;border-radius:6px;background:#000}
+  iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0}
+</style>
+</head>
+<body>
+<div class="grid">
+  <div class="cell">
+    <div class="cap">iPad Pro 13 가로 · 1366×1024 · theme A</div>
+    <div class="frame" id="f1"></div>
+  </div>
+  <div class="cell">
+    <div class="cap">ZEUSLAP Z18T · 1920×1080 · theme B</div>
+    <div class="frame" id="f2"></div>
+  </div>
+  <div class="cell">
+    <div class="cap">iPhone 세로 · 390×844 · theme C</div>
+    <div class="frame" id="f3"></div>
+  </div>
+  <div class="cell">
+    <div class="cap">iPhone 가로 · 844×390 · theme A</div>
+    <div class="frame" id="f4"></div>
+  </div>
+</div>
+<script>
+const devices = [
+  {id:'f1', w:1366, h:1024, scale:0.46, src:'sa16.html?theme=a&pv=1'},
+  {id:'f2', w:1920, h:1080, scale:0.33, src:'sa16.html?theme=b&pv=1'},
+  {id:'f3', w:390, h:844, scale:0.55, src:'sa16.html?theme=c&pv=1'},
+  {id:'f4', w:844, h:390, scale:0.55, src:'sa16.html?theme=a&pv=1'}
+];
+devices.forEach(d=>{
+  const wrap = document.getElementById(d.id);
+  wrap.style.width = Math.round(d.w*d.scale)+'px';
+  wrap.style.height = Math.round(d.h*d.scale)+'px';
+  const f = document.createElement('iframe');
+  f.width = d.w; f.height = d.h;
+  f.style.width = d.w+'px'; f.style.height = d.h+'px';
+  f.style.transform = 'scale('+d.scale+')';
+  f.src = d.src;
+  wrap.appendChild(f);
+});
+</script>
+</body>
+</html>
