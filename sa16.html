@@ -226,9 +226,9 @@ const THEME = {
   },
   c: {
     key:'c', name:'크리스탈 골드',
-    stops:[[0,[166,112,28]],[0.35,[216,160,54]],[0.65,[246,204,104]],[0.85,[255,232,170]],[1,[255,250,230]]],
+    stops:[[0,[150,94,18]],[0.35,[204,144,40]],[0.65,[242,196,92]],[0.85,[255,228,164]],[1,[255,248,226]]],
     glow:[255,200,110], glowCss:'#ffc86e', unlit:'c',
-    params:{ topTint:0.46, botShade:0.58, coreY:0.40, coreA:0.40, glossA:0.62, rimA:0.60, facet:true }
+    params:{ topTint:0.44, botShade:0.66, coreY:0.40, coreA:0.34, glossA:0.56, rimA:0.62, facet:true }
   }
 };
 function colorAt(k, t){
@@ -358,10 +358,10 @@ function makeUnlitSprite(k){
     grd.addColorStop(0.4,'rgba(20,18,16,0.98)');
     grd.addColorStop(1,'rgba(8,7,7,0.99)');
   } else {
-    grd.addColorStop(0,'rgba(224,212,190,0.50)');
-    grd.addColorStop(0.30,'rgba(176,164,142,0.36)');
-    grd.addColorStop(0.72,'rgba(112,102,84,0.30)');
-    grd.addColorStop(1,'rgba(58,52,42,0.34)');
+    grd.addColorStop(0,'rgba(232,216,184,0.46)');
+    grd.addColorStop(0.30,'rgba(190,170,134,0.34)');
+    grd.addColorStop(0.72,'rgba(120,104,78,0.28)');
+    grd.addColorStop(1,'rgba(60,50,36,0.32)');
   }
   g.fillStyle = grd; g.fillRect(0,0,W,H);
 
@@ -379,7 +379,7 @@ function makeUnlitSprite(k){
   g.restore();
 
   blockPath(g,1.6,1.6,W-3.2,H-3.2,R-1.2);
-  g.strokeStyle = k==='c' ? 'rgba(255,251,238,0.65)' : (k==='a' ? 'rgba(255,224,170,0.15)' : 'rgba(255,214,160,0.10)');
+  g.strokeStyle = k==='c' ? 'rgba(255,246,224,0.74)' : (k==='a' ? 'rgba(255,224,170,0.15)' : 'rgba(255,214,160,0.10)');
   g.lineWidth = 2.4; g.stroke();
   blockPath(g,0.8,0.8,W-1.6,H-1.6,R);
   g.strokeStyle = k==='c' ? 'rgba(30,22,10,0.35)' : 'rgba(0,0,0,0.6)'; g.lineWidth = 1.4; g.stroke();
@@ -474,9 +474,9 @@ function makeStarSprite(){
 function makeBokehSprite(rgb){
   const c = makeCanvas(64,64), g = c.getContext('2d');
   const rg = g.createRadialGradient(32,32,0,32,32,31);
-  rg.addColorStop(0, rgba(rgb,0.22));
-  rg.addColorStop(0.62, rgba(rgb,0.09));
-  rg.addColorStop(0.86, rgba(rgb,0.15));
+  rg.addColorStop(0, rgba(rgb,0.30));
+  rg.addColorStop(0.55, rgba(rgb,0.10));
+  rg.addColorStop(0.86, rgba(rgb,0.22));
   rg.addColorStop(1, rgba(rgb,0));
   g.fillStyle = rg; g.fillRect(0,0,64,64);
   return c;
@@ -859,13 +859,12 @@ for (let i=0;i<14;i++){
   });
 }
 const bokehs = [];
-for (let i=0;i<44;i++){
-  const spread = rnd();
+for (let i=0;i<40;i++){
   bokehs.push({
     x: -560 + rnd()*1120,
     y: -420 + rnd()*250,
-    size: 8 + rnd()*38,
-    alpha: 0.06 + rnd()*0.22,
+    size: 6 + rnd()*26,
+    alpha: 0.08 + rnd()*0.24,
     sp: (rnd()-0.5)*10,
     vy: -2 - rnd()*5,
     ph: rnd()*6.28,
@@ -873,11 +872,11 @@ for (let i=0;i<44;i++){
   });
 }
 const twinklesC = [];
-for (let i=0;i<32;i++){
+for (let i=0;i<44;i++){
   twinklesC.push({
     x: -560 + rnd()*1120,
-    y: -385 + rnd()*150,
-    size: 4 + rnd()*7,
+    y: -392 + rnd()*190,
+    size: 4.5 + rnd()*7.5,
     ph: rnd()*6.28,
     tw: 0.6 + rnd()*1.8
   });
@@ -950,9 +949,9 @@ function drawPlinthFront(T){
   const feetX = [-0.49,-0.25,0,0.25,0.49];
   for (let i=0;i<feetX.length;i++){
     const fx = feetX[i]*FRONT.totalW;
-    ctx.fillStyle = '#0b0a08';
+    ctx.fillStyle = '#17130f';
     blockPath(ctx, fx-8, py+ph-5, 16, 11, 3.5); ctx.fill();
-    ctx.fillStyle = 'rgba(255,220,160,0.10)';
+    ctx.fillStyle = 'rgba(255,220,160,0.18)';
     ctx.fillRect(fx-6, py+ph-4, 12, 1.4);
   }
   // body
@@ -1094,7 +1093,7 @@ function renderFront(time, dt){
           ctx.drawImage(S.lit[r], x, y, FRONT.cw, FRONT.bh);
         }
         if (r === litRows && fill < 0.995){
-          ctx.globalAlpha = 0.8*(1-frac);
+          ctx.globalAlpha = 0.5*(1-frac);
           ctx.drawImage(S.bounce, x, y, FRONT.cw, FRONT.bh);
         }
       }
@@ -1261,7 +1260,7 @@ function renderC(time, dt){
         drawSpriteQuad(S.unlit[r], b.front, 1);
         if (fill > 0.015) drawSpriteQuad(S.lit[r], b.front, Math.min(1, fill*1.06));
         if (r === litRows && fill < 0.995){
-          drawSpriteQuad(S.bounce, b.front, 0.6*(1-frac));
+          drawSpriteQuad(S.bounce, b.front, 0.5*(1-frac));
         }
       }
     }
@@ -1282,8 +1281,8 @@ function renderC(time, dt){
     if (lv < 0.3) continue;
     const r = Math.min(ROWS-1, Math.floor(lv));
     const b = G.blocks[c][r];
-    const gs = 125 + lv*4.5;
-    ctx.globalAlpha = clamp(0.10 + 0.28*(lv/ROWS), 0, 0.5);
+    const gs = 135 + lv*5;
+    ctx.globalAlpha = clamp(0.13 + 0.32*(lv/ROWS), 0, 0.55);
     ctx.drawImage(S.glow, b.cx - gs/2, b.cy - gs/2, gs, gs);
   }
   ctx.globalCompositeOperation = 'source-over';
