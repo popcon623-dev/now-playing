@@ -808,7 +808,7 @@ function demoRead(t){
   const noteEnv = Math.exp(-nf*3.2);
   const melBand = 6 + Math.floor(hash1(ni*3.7 + 0.4)*5);   // 6..10
   const melBand2 = 4 + Math.floor(hash1(ni*7.3 + 2.2)*4)*2; // 4,6,8,10
-  const section = (((Math.floor(bt/16)) % 4) === 3) ? 0.62 : 1;
+  const section = (((Math.floor(bt/16)) % 4) === 3) ? 0.78 : 1;
   for (let i=0;i<COLS;i++){
     const x = i/15;
     let v = 0.10 + 0.07*vnoise(t*0.7 + i*10.3);
@@ -1135,11 +1135,11 @@ function renderFront(time, dt){
     for (let c=0;c<COLS;c++){
       const lv = levels[c], pk = peaks[c];
       const gap = pk - lv;
-      if (gap < 0.5) continue;
+      if (gap < 0.45) continue;
       const colX = -FRONT.totalW/2 + c*(FRONT.cw+FRONT.gap);
       const py = rowYFront(pk);
       ctx.setTransform(bs,0,0,bs,bx,by);
-      ctx.globalAlpha = clamp(0.45 + gap*0.4, 0.45, 1);
+      ctx.globalAlpha = clamp(0.74 + gap*0.32, 0.74, 1);
       ctx.drawImage(S.peak, colX, py, FRONT.cw, FRONT.bh);
       ctx.globalAlpha = 1;
     }
