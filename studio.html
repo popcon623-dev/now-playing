@@ -43,6 +43,8 @@ body:not([data-view="sa16"]) #saCanvas{display:none}
 body[data-view="sa16"] #stage{display:none}
 #viewFrame{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#000}
 #fxCanvas{position:absolute;inset:0;z-index:2;width:100%;height:100%;pointer-events:none}
+/* 샤잠(now) 뷰 전용 — 가수와 제목 사이 여백에 놓이는 스튜디오 EQ 캔버스 (JS가 위치·크기를 iframe 안 요소 좌표로 계산) */
+#nowEq{position:absolute;left:0;top:0;z-index:3;display:none;pointer-events:none}
 #tapCatcher{position:absolute;inset:0;z-index:3;background:transparent;touch-action:manipulation;display:none}
 
 /* 아주 작고 은은한 한 줄 안내 (잠시 뒤 사라짐) */
@@ -226,6 +228,7 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border:1px solid rgba
 <div id="stage">
   <iframe id="viewFrame" title="오디오룸 뷰" allow="microphone 'none'; camera 'none'" referrerpolicy="no-referrer-when-downgrade"></iframe>
   <canvas id="fxCanvas" aria-hidden="true"></canvas>
+  <canvas id="nowEq" aria-hidden="true"></canvas>
   <div id="tapCatcher" aria-hidden="true"></div>
 </div>
 
@@ -1843,6 +1846,11 @@ function onNowLoad(){
       (doc.head || doc.documentElement).appendChild(st);
     }
     patchIframeMic(viewFrame.contentWindow);
+    // 가수–제목 사이 여백 EQ: 레이아웃이 잡히는 즉시 측정하고, 이후 크기·문구 변경을 따라간다
+    nowEqGeomAt = 0;
+    bindNowEqObserver();
+    measureNowEq();
+    setTimeout(function(){ if (frameKind === 'now'){ nowEqGeomAt = 0; bindNowEqObserver(); } }, 320);
   } catch(e){}
 }
 
@@ -1869,7 +1877,9 @@ function setView(id, opts){
     if (!(frameKind === 'now' && viewFrame.src && viewFrame.src.indexOf('index.html') >= 0)){
       loadNow();
     }
+    nowEqGeomAt = 0;
   }
+  if (nid !== 'now'){ hideNowEq(); unbindNowEqObserver(); }
   resetBarTimer();
 }
 
@@ -1904,7 +1914,7 @@ function resizeFx(){
   fxCanvas.style.width = fw + 'px';
   fxCanvas.style.height = fh + 'px';
 }
-window.addEventListener('resize', resizeFx);
+window.addEventListener('resize', function(){ resizeFx(); nowEqGeomAt = 0; });
 window.addEventListener('orientationchange', function(){ setTimeout(resizeFx, 90); });
 
 const fxCtx = fxCanvas.getContext('2d');
@@ -1990,8 +2000,9 @@ function drawOverlay(time){
   }
   fxCtx.globalCompositeOperation = 'source-over';
 
-  // 5) 하단 슬림 마이크로 스펙트럼 바
-  if (spectrumOn) drawOverlaySpectrum(time, pv);
+  // 5) 하단 슬림 마이크로 스펙트럼 바 — ambient 7종 뷰 전용.
+  //    샤잠(now) 뷰에서는 바닥 바 대신 가수–제목 사이 여백의 스튜디오 EQ(drawNowEq)가 스펙트럼을 맡는다.
+  if (spectrumOn && view !== 'now') drawOverlaySpectrum(time, pv);
 }
 
 function drawOverlaySpectrum(time, pv){
@@ -2019,6 +2030,251 @@ function drawOverlaySpectrum(time, pv){
     fxCtx.fillStyle = g;
     fxCtx.fillRect(x0 + i*(bw+gap), baseY - h, bw, h);
   }
+}
+
+/* ============================================================
+   샤잠(now) 뷰 — 가수와 제목 사이 여백의 스튜디오 EQ 캔버스
+   - index.html의 기존 #eq(숨김)와 같은 크기·비율: 높이 clamp(72px,15vh,120px), 정보 기둥 전체 너비
+   - 구동 데이터: 스튜디오 공유 마이크 엔진의 16밴드(out.bands) → 28바로 보간
+   - 팔레트 4종(gold·blue·red·multi)의 톤·피크 히트·바닥 헤어라인을 실시간 반영
+   - 컨트롤 바 옵션(마이크 ON/OFF·고음 부스트·마이크 감도·밴드 밸런스·스펙트럼 표시)이 그대로 적용
+   - 위치: same-origin iframe(index.html) 안 .info-top(가수) bottom 과 .info-bottom(제목) top 사이 여백의
+           세로 가운데 · 정보 기둥 왼쪽/너비에 맞춤. 창 크기·타이틀·가수 변경 시 자동 재계산.
+   ============================================================ */
+const nowEqCanvas = document.getElementById('nowEq');
+const nowEqCtx = nowEqCanvas.getContext('2d');
+const NOW_EQ_BARS = 28;
+const NOW_EQ_MIN_H = 0.08;               // index.html EQ_MIN_H
+const nowEqDisp = new Float32Array(NOW_EQ_BARS);
+const nowEqPeak = new Float32Array(NOW_EQ_BARS);
+let nowEqGeom = null;                    // {x, y, w, h} — 스튜디오 뷰포트 px
+let nowEqGeomAt = 0;                     // 마지막 측정 시각(ms)
+let nowEqRO = null;
+let nowEqScrollEl = null, nowEqScrollFn = null;
+let nowEqDrawn = false, nowEqFrames = 0;
+
+/* 팔레트별 바 톤 — gold는 index.html 원본 색(브론즈→웜골드→샴페인·코랄 피크) 그대로,
+   blue·red·multi는 같은 구조(저역→고역 가로 그러데이션)로 팔레트 색을 옮긴다 */
+const NOW_EQ_TONES = {
+  gold: [
+    { top:[217,138,72], base:[196,114,54], deep:[118,68,32], hot:[255,150,92] },
+    { top:[242,200,122], base:[228,172,92], deep:[137,103,55], hot:[255,164,104] },
+    { top:[252,240,214], base:[244,222,176], deep:[146,133,106], hot:[255,176,120] }
+  ],
+  blue: [
+    { top:[92,186,255], base:[0,120,235], deep:[0,52,132], hot:[150,232,255] },
+    { top:[132,220,255], base:[46,168,250], deep:[8,96,186], hot:[198,246,255] },
+    { top:[232,248,255], base:[176,227,255], deep:[86,146,198], hot:[255,255,255] }
+  ],
+  red: [
+    { top:[232,78,54], base:[188,34,30], deep:[96,12,12], hot:[255,152,92] },
+    { top:[255,112,72], base:[248,70,44], deep:[146,34,24], hot:[255,182,122] },
+    { top:[255,218,188], base:[255,176,132], deep:[168,104,80], hot:[255,228,192] }
+  ],
+  multi: [
+    { top:[92,232,180], base:[16,185,129], deep:[6,88,62], hot:[214,255,226] },
+    { top:[176,228,74], base:[132,204,22], deep:[60,102,8], hot:[246,255,170] },
+    { top:[255,228,92], base:[250,204,21], deep:[132,102,6], hot:[255,250,200] },
+    { top:[255,168,76], base:[249,115,22], deep:[124,54,8], hot:[255,214,140] },
+    { top:[255,116,116], base:[239,68,68], deep:[118,28,28], hot:[255,196,190] }
+  ]
+};
+const NOW_EQ_HAIR = {
+  gold:  [[201,122,61],[232,193,120],[245,232,205]],
+  blue:  [[34,118,232],[120,204,255],[230,247,255]],
+  red:   [[186,44,32],[255,116,76],[255,214,179]],
+  multi: [[16,185,129],[250,204,21],[239,68,68]]
+};
+function nowEqTone(paletteKey, idx){
+  const arr = NOW_EQ_TONES[paletteKey] || NOW_EQ_TONES.gold;
+  if (arr.length === 1) return arr[0];
+  const t = idx / (NOW_EQ_BARS - 1);
+  const pos = t * (arr.length - 1);
+  const i0 = Math.min(arr.length - 2, Math.floor(pos)), f = clamp(pos - i0, 0, 1);
+  const a = arr[i0], b = arr[i0 + 1];
+  return {
+    top: mixc(a.top, b.top, f), base: mixc(a.base, b.base, f),
+    deep: mixc(a.deep, b.deep, f), hot: mixc(a.hot, b.hot, f)
+  };
+}
+
+/* iframe 안 가수(.info-top) 아래 ~ 제목(.info-bottom) 위 사이 여백을 읽어 EQ 박스를 계산 */
+function measureNowEq(){
+  nowEqGeom = null;
+  if (view !== 'now' || frameKind !== 'now') return null;
+  let doc;
+  try { doc = viewFrame.contentDocument; } catch(e){ return null; }
+  if (!doc || !doc.querySelector) return null;
+  const info = doc.querySelector('.info');
+  const infoTop = doc.querySelector('.info-top');
+  const infoBottom = doc.querySelector('.info-bottom');
+  if (!info || !infoTop || !infoBottom) return null;
+  let ri, rt, rb, fr;
+  try {
+    ri = info.getBoundingClientRect(); rt = infoTop.getBoundingClientRect(); rb = infoBottom.getBoundingClientRect();
+    fr = viewFrame.getBoundingClientRect();
+  } catch(e){ return null; }
+  const avail = rb.top - rt.bottom;                // 가수 아래 ~ 제목 위 여백
+  if (!(ri.width > 120) || !(avail > 48)) return null;   // 세로 스택(모바일) 레이아웃 등에선 숨김
+  const vh = window.innerHeight || fh || 1;
+  const wantH = clamp(vh * 0.15, 72, 120);         // index.html `.info .eq{height:clamp(72px,15vh,120px)}`
+  const pad = clamp(avail * 0.06, 8, 18);          // 글자와 닿지 않게 위아래 여유
+  const h = Math.max(28, Math.min(wantH, avail - pad * 2));
+  nowEqGeom = {
+    x: ri.left + fr.left,
+    y: rt.bottom + fr.top + (avail - h) / 2,        // 여백의 세로 가운데
+    w: ri.width,
+    h: h
+  };
+  return nowEqGeom;
+}
+
+function layoutNowEqCanvas(g){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = Math.max(1, Math.round(g.w * dpr)), H = Math.max(1, Math.round(g.h * dpr));
+  if (nowEqCanvas.width !== W) nowEqCanvas.width = W;
+  if (nowEqCanvas.height !== H) nowEqCanvas.height = H;
+  const sx = Math.round(g.x * 100) / 100, sy = Math.round(g.y * 100) / 100;
+  const sw = Math.round(g.w * 100) / 100, sh = Math.round(g.h * 100) / 100;
+  if (nowEqCanvas.style.left !== sx + 'px') nowEqCanvas.style.left = sx + 'px';
+  if (nowEqCanvas.style.top !== sy + 'px') nowEqCanvas.style.top = sy + 'px';
+  if (nowEqCanvas.style.width !== sw + 'px') nowEqCanvas.style.width = sw + 'px';
+  if (nowEqCanvas.style.height !== sh + 'px') nowEqCanvas.style.height = sh + 'px';
+  if (nowEqCanvas.style.display !== 'block') nowEqCanvas.style.display = 'block';
+  nowEqDrawn = true;
+}
+function hideNowEq(){
+  if (nowEqCanvas.style.display !== 'none') nowEqCanvas.style.display = 'none';
+  nowEqDrawn = false;
+  nowEqGeom = null;
+}
+function unbindNowEqObserver(){
+  try { if (nowEqRO) nowEqRO.disconnect(); } catch(e){}
+  nowEqRO = null;
+  try { if (nowEqScrollEl && nowEqScrollFn) nowEqScrollEl.removeEventListener('scroll', nowEqScrollFn); } catch(e){}
+  nowEqScrollEl = null; nowEqScrollFn = null;
+}
+function bindNowEqObserver(){
+  unbindNowEqObserver();
+  if (frameKind !== 'now') return;
+  try {
+    const doc = viewFrame.contentDocument;
+    if (!doc || !doc.querySelector) return;
+    if (window.ResizeObserver){
+      nowEqRO = new ResizeObserver(function(){ nowEqGeomAt = 0; });
+      const targets = ['.info', '.info-top', '.info-bottom', '#title', '#artist', '#badges', '#sub', '#memo'];
+      for (let i=0;i<targets.length;i++){ const el = doc.querySelector(targets[i]); if (el) nowEqRO.observe(el); }
+    }
+    const info = doc.querySelector('.info');
+    if (info){
+      nowEqScrollEl = info;
+      nowEqScrollFn = function(){ nowEqGeomAt = 0; };
+      info.addEventListener('scroll', nowEqScrollFn, { passive: true });
+    }
+  } catch(e){}
+}
+function nowEqRoundRect(ctx, x, y, w, h, r){
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.arcTo(x + w, y, x + w, y + r, r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+  ctx.lineTo(x + r, y + h);
+  ctx.arcTo(x, y + h, x, y + h - r, r);
+  ctx.lineTo(x, y + r);
+  ctx.arcTo(x, y, x + r, y, r);
+  ctx.closePath();
+}
+function drawNowEq(time, dt){
+  if (view !== 'now' || frameKind !== 'now' || !spectrumOn){ hideNowEq(); return; }
+  const nowMs = (window.performance && performance.now) ? performance.now() : Date.now();
+  if (!nowEqGeom || nowMs - nowEqGeomAt > 280){
+    nowEqGeomAt = nowMs;
+    measureNowEq();
+  }
+  const g = nowEqGeom;
+  if (!g){ hideNowEq(); return; }
+  layoutNowEqCanvas(g);
+  const ctx = nowEqCtx;
+  const W = g.w, H = g.h;
+  const dpr = nowEqCanvas.width / W;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+
+  const padX = 2, padTop = 4, padBottom = 2;      // index.html .eq-bars padding
+  const innerW = Math.max(1, W - padX * 2);
+  const usableH = Math.max(1, H - padTop - padBottom);
+  const baseY = H - padBottom;
+  const barW = clamp((window.innerWidth || W) * 0.006, 3, 7);   // index.html: width clamp(3px,.6vw,7px)
+  const bw = Math.min(barW, innerW / NOW_EQ_BARS);
+  const gap = NOW_EQ_BARS > 1 ? Math.max(1, (innerW - bw * NOW_EQ_BARS) / (NOW_EQ_BARS - 1)) : 0;
+  const totalW = bw * NOW_EQ_BARS + gap * (NOW_EQ_BARS - 1);
+  const x0 = padX + Math.max(0, (innerW - totalW) / 2);
+  const decay = dt * 0.72;                         // index.html: 피크 감쇠 0.012/frame@60fps
+  const live = (AUDIO.mode === 'mic' && AUDIO.state === 'live');
+  const alphaMul = live ? 1 : 0.92;
+  const riseK = Math.min(1, dt * 26), fallK = Math.min(1, dt * 7);
+
+  for (let i = 0; i < NOW_EQ_BARS; i++){
+    const xf = (i / (NOW_EQ_BARS - 1)) * (COLS - 1);
+    const i0 = Math.floor(xf), i1 = Math.min(COLS - 1, i0 + 1), fr = xf - i0;
+    const tgt = clamp(out.bands[i0] * (1 - fr) + out.bands[i1] * fr, 0, 1);
+    let d = nowEqDisp[i];
+    d += (tgt - d) * (tgt > d ? riseK : fallK);
+    if (d < 0.001) d = 0;
+    nowEqDisp[i] = d;
+    let pk = nowEqPeak[i];
+    pk = pk > d ? Math.max(d, pk - decay) : d;
+    nowEqPeak[i] = pk;
+    const m = Math.max(d, pk);
+    const h = (NOW_EQ_MIN_H + m * (1 - NOW_EQ_MIN_H)) * usableH;
+    const bx = x0 + i * (bw + gap);
+    const by = baseY - h;
+    const r = Math.min(bw, h) / 2;
+    const tone = nowEqTone(palette, i);
+    // 본체: top → 52% base → deep 세로 그러데이드 (index.html eq-bar)
+    const grd = ctx.createLinearGradient(0, by, 0, baseY);
+    grd.addColorStop(0, rgba(tone.top, alphaMul));
+    grd.addColorStop(0.52, rgba(tone.base, alphaMul));
+    grd.addColorStop(1, rgba(tone.deep, alphaMul));
+    ctx.fillStyle = grd;
+    nowEqRoundRect(ctx, bx, by, bw, h, r); ctx.fill();
+    // 피크·높은 바 꼭대기의 코랄 필라멘트 히트
+    const heat = Math.min(1, Math.pow(d, 1.35) * 0.72 + Math.pow(pk, 1.5) * 0.38);
+    if (heat > 0.02){
+      const hg = ctx.createLinearGradient(0, by, 0, baseY);
+      hg.addColorStop(0, rgba(tone.hot, heat * 0.9));
+      hg.addColorStop(0.42, rgba(tone.hot, heat * 0.27));
+      hg.addColorStop(0.76, rgba(tone.hot, 0));
+      hg.addColorStop(1, rgba(tone.hot, 0));
+      ctx.fillStyle = hg;
+      nowEqRoundRect(ctx, bx, by, bw, h, r); ctx.fill();
+    }
+  }
+  // 바닥 기준선 1px 헤어라인 (index.html .eq::after)
+  const hl = NOW_EQ_HAIR[palette] || NOW_EQ_HAIR.gold;
+  const hg2 = ctx.createLinearGradient(0, 0, W, 0);
+  hg2.addColorStop(0, rgba(hl[0], 0));
+  hg2.addColorStop(0.12, rgba(hl[0], 0.55));
+  hg2.addColorStop(0.5, rgba(hl[1], 0.72));
+  hg2.addColorStop(0.84, rgba(hl[2], 0.72));
+  hg2.addColorStop(1, rgba(hl[2], 0));
+  ctx.fillStyle = hg2;
+  ctx.fillRect(0, H - 1, W, 1);
+  nowEqFrames++;
+}
+function nowEqState(){
+  let maxD = 0, maxP = 0;
+  for (let i = 0; i < NOW_EQ_BARS; i++){ if (nowEqDisp[i] > maxD) maxD = nowEqDisp[i]; if (nowEqPeak[i] > maxP) maxP = nowEqPeak[i]; }
+  const g = (nowEqDrawn && nowEqGeom) ? { x: nowEqGeom.x, y: nowEqGeom.y, w: nowEqGeom.w, h: nowEqGeom.h } : null;
+  return {
+    visible: nowEqDrawn, geom: g, bars: NOW_EQ_BARS, palette: palette, spectrumOn: spectrumOn,
+    max: maxD, peak: maxP, frames: nowEqFrames,
+    css: { left: nowEqCanvas.style.left, top: nowEqCanvas.style.top, width: nowEqCanvas.style.width, height: nowEqCanvas.style.height, display: nowEqCanvas.style.display,
+           cw: nowEqCanvas.width, ch: nowEqCanvas.height }
+  };
 }
 
 /* ============================================================
@@ -2066,6 +2322,10 @@ function updateViewUI(){
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
   tapCatcher.style.display = (AMBIENT_VIEWS.indexOf(view) >= 0) ? 'block' : 'none';
+  if (specBtn){
+    const sl = (view === 'now') ? '가수–제목 사이 이퀄라이저 표시' : '하단 미니 스펙트럼 표시';
+    if (specBtn.getAttribute('aria-label') !== sl) specBtn.setAttribute('aria-label', sl);
+  }
 }
 function updateThemeUI(){
   themeBtns.forEach(function(b){
@@ -2340,6 +2600,7 @@ function frame(now){
     SA16.render(time, dt);
   } else {
     drawOverlay(time);
+    if (view === 'now') drawNowEq(time, dt);
   }
   frameCount++;
   requestAnimationFrame(frame);
@@ -2398,6 +2659,7 @@ function init(){
         bands: Array.prototype.slice.call(out.bands),
         peakDb: AUDIO.micPeakDb,
         barVisible: barVisible, ticks: frameCount,
+        nowEq: nowEqState(),
         sa16: SA16.state, err: lastErr
       };
     }
