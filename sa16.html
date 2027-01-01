@@ -25,14 +25,14 @@ body{
   font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif;
   color:#f5e2b8;-webkit-font-smoothing:antialiased;
   -webkit-user-select:none;user-select:none;
-  -webkit-tap-highlight-color:transparent;touch-action:none;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;
 }
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 
 #scene{
   position:fixed;inset:0;left:0;top:0;display:block;
   width:100vw;height:100vh;height:100dvh;
-  background:#050403;touch-action:none;
+  background:#050403;touch-action:manipulation;cursor:pointer;
 }
 
 /* 아주 작고 은은한 골드 톤 한 줄 안내 */
@@ -113,6 +113,16 @@ body.bar-open #hint{bottom:calc(94px + env(safe-area-inset-bottom,0px))}
 .pill.busy .dot{background:#ffb347;box-shadow:0 0 9px #ff9c2a;animation:pulse 1s ease-in-out infinite}
 @keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
 
+#micMeta{
+  font-size:10.5px;letter-spacing:.02em;line-height:1;
+  color:rgba(255,224,170,.55);
+  font-variant-numeric:tabular-nums;white-space:nowrap;
+  max-width:170px;overflow:hidden;text-overflow:ellipsis;
+  padding:0 2px;transition:color .25s;
+}
+#micMeta[data-state="live"]{color:rgba(255,214,120,.86)}
+#micMeta[data-state="error"],#micMeta[data-state="unsupported"]{color:rgba(255,150,110,.92)}
+
 .ctl{display:inline-flex;align-items:center;gap:8px;padding:0 4px;white-space:nowrap}
 .ctl .cl{font-size:12px;letter-spacing:.03em;color:rgba(255,232,190,.72)}
 .ctl .cv{font-size:11.5px;letter-spacing:.02em;color:rgba(255,214,150,.78);min-width:58px;text-align:right;font-variant-numeric:tabular-nums}
@@ -144,6 +154,7 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border:1px solid rgba
   .ctl .cl{display:none}
   input[type=range]{width:82px}
   .ctl .cv{min-width:52px;font-size:11px}
+  #micMeta{font-size:10px;max-width:118px}
   #hint{font-size:12px;bottom:calc(24px + env(safe-area-inset-bottom,0px))}
   body.bar-open #hint{bottom:calc(136px + env(safe-area-inset-bottom,0px))}
 }
@@ -162,6 +173,7 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border:1px solid rgba
   </div>
   <div class="sep"></div>
   <button id="micBtn" class="pill" aria-pressed="false"><span class="dot"></span><span id="micLabel">마이크</span></button>
+  <span id="micMeta" aria-live="polite" data-state="idle">대기 · 탭해서 연결</span>
   <label class="ctl"><span class="cl">고음 부스트</span><input id="tilt" type="range" min="0" max="10" step="0.5" value="4.5" aria-label="고음 부스트 dB per octave"><span class="cv" id="tiltVal">+4.5 dB/oct</span></label>
   <label class="ctl"><span class="cl">마이크 감도</span><input id="gain" type="range" min="0" max="30" step="1" value="12" aria-label="마이크 감도"><span class="cv" id="gainVal">+12 dB</span></label>
   <button id="agcBtn" class="pill on" aria-pressed="true"><span class="dot"></span><span>밴드 밸런스</span></button>
@@ -656,10 +668,14 @@ function drawSpriteQuad(spr, q, alpha){
 /* ============================================================
    audio / equalizer state
    ============================================================ */
+const FFT_SIZE = 2048;
+const MIC_CONSTRAINTS_RAW = { audio: { echoCancellation:false, noiseSuppression:false, autoGainControl:false } };
 const AUDIO = {
   mode: 'demo', state: 'idle',
   ctx: null, stream: null, src: null, analyser: null, zeroGain: null, buf: null, bands: null,
-  failed: false
+  failed: false,
+  micErr: null, micConstraints: null, micPeakDb: null,
+  silent: false, silentMs: 0, lastResumeAt: 0, lastMetaAt: 0
 };
 const levels = new Float32Array(COLS);
 const peaks = new Float32Array(COLS);
@@ -672,8 +688,10 @@ const agcPeak = new Float32Array(COLS);
 let agcInit = false;
 let energySm = 0;
 
-function buildBands(sampleRate){
-  const N=COLS, fMin=35, fMax=16000, binHz = sampleRate/4096;
+function buildBands(sampleRate, fftSize){
+  const N=COLS, fMin=35, fMax=16000;
+  const fft = fftSize || FFT_SIZE;
+  const binHz = sampleRate/fft;
   const arr = [];
   for (let i=0;i<N;i++){
     const fLo = fMin*Math.pow(fMax/fMin, i/N);
@@ -689,37 +707,88 @@ function buildBands(sampleRate){
   return arr;
 }
 
+function onAudioCtxStateChange(){
+  updateMicMeta();
+  if (AUDIO.ctx && AUDIO.ctx.state !== 'running' && (AUDIO.mode === 'mic' || AUDIO.state === 'connecting')){
+    try { const p = AUDIO.ctx.resume(); if (p && p.catch) p.catch(function(){}); } catch(e){}
+  }
+}
+
+/* iOS Safari: user activation이 살아 있는 동기 시점에 AudioContext를 먼저 만들고 resume */
+function ensureAudioCtx(){
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  if (!AUDIO.ctx){
+    try {
+      AUDIO.ctx = new AC();
+      if (AUDIO.ctx.addEventListener) AUDIO.ctx.addEventListener('statechange', onAudioCtxStateChange);
+    } catch(e){ AUDIO.ctx = null; }
+  }
+  if (AUDIO.ctx && AUDIO.ctx.state === 'suspended'){
+    try { const p = AUDIO.ctx.resume(); if (p && p.catch) p.catch(function(){}); } catch(e){}
+    updateMicMeta();
+  }
+  return AUDIO.ctx;
+}
+
+function isMicDeniedError(err){
+  const n = err && err.name;
+  return n === 'NotAllowedError' || n === 'PermissionDeniedError' || n === 'SecurityError';
+}
+
+/* 1차: 원음(가공 최소화) 제약 → 실패 시(거부 제외) 2차 audio:true 폴백 */
+async function openMicStream(){
+  const md = navigator.mediaDevices;
+  try {
+    const stream = await md.getUserMedia(MIC_CONSTRAINTS_RAW);
+    AUDIO.micConstraints = 'processed-off';
+    return stream;
+  } catch(err1){
+    if (isMicDeniedError(err1)) throw err1;
+    AUDIO.micConstraints = 'audio-true';
+    updateMicMeta();
+    return await md.getUserMedia({ audio: true });
+  }
+}
+
 async function connectMic(){
   if (AUDIO.state === 'connecting') return;
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !AC){
-    AUDIO.state = 'unsupported'; AUDIO.mode='demo'; updateMicUI();
-    showHint('이 브라우저는 마이크를 지원하지 않아 데모로 재생합니다', 3600);
+    AUDIO.state = 'unsupported'; AUDIO.mode = 'demo';
+    AUDIO.micErr = !window.isSecureContext ? 'InsecureContext' : 'Unsupported';
+    updateMicUI();
+    showHint(!window.isSecureContext ? 'HTTPS 주소에서만 마이크를 열 수 있어요 — 데모로 재생합니다' : '이 브라우저는 마이크를 지원하지 않아 데모로 재생합니다', 4200);
     return;
   }
-  AUDIO.state = 'connecting'; updateMicUI();
+  AUDIO.state = 'connecting'; AUDIO.micErr = null; updateMicUI();
+  // user activation 소비 전에 동기적으로 AudioContext 생성 + resume 시도
+  const ctx0 = ensureAudioCtx();
+  if (!ctx0){
+    AUDIO.state = 'error'; AUDIO.mode = 'demo'; AUDIO.failed = true; AUDIO.micErr = 'AudioContextError';
+    updateMicUI();
+    showHint('오디오 엔진을 만들지 못해 데모로 재생 중', 3600);
+    return;
+  }
   try {
-    if (!AUDIO.ctx){ AUDIO.ctx = new AC(); }
-    if (AUDIO.ctx.state === 'suspended'){ try { await AUDIO.ctx.resume(); } catch(e){} }
-    if (!AUDIO.bands) AUDIO.bands = buildBands(AUDIO.ctx.sampleRate);
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation:false, noiseSuppression:false, autoGainControl:false }
-    });
+    const stream = await openMicStream();
     if (AUDIO.ctx.state !== 'running'){ try { await AUDIO.ctx.resume(); } catch(e){} }
     AUDIO.stream = stream;
     const src = AUDIO.ctx.createMediaStreamSource(stream);
     const an = AUDIO.ctx.createAnalyser();
-    an.fftSize = 4096;
-    an.smoothingTimeConstant = 0.55;
-    an.minDecibels = -95;
-    an.maxDecibels = -15;
+    an.fftSize = FFT_SIZE;
+    an.smoothingTimeConstant = 0.50;
+    an.minDecibels = -100;
+    an.maxDecibels = -10;
     const zg = AUDIO.ctx.createGain();
     zg.gain.value = 0;
     src.connect(an); an.connect(zg); zg.connect(AUDIO.ctx.destination);
     AUDIO.src = src; AUDIO.analyser = an; AUDIO.zeroGain = zg;
     AUDIO.buf = new Uint8Array(an.frequencyBinCount);
+    AUDIO.bands = buildBands(AUDIO.ctx.sampleRate, an.fftSize);
+    AUDIO.micPeakDb = null; AUDIO.silent = false; AUDIO.silentMs = 0; AUDIO.lastResumeAt = 0;
     stream.getTracks().forEach(function(tr){
-      tr.addEventListener('ended', function(){ if (AUDIO.mode==='mic'){ AUDIO.state='idle'; AUDIO.mode='demo'; updateMicUI(); } });
+      tr.addEventListener('ended', function(){ if (AUDIO.mode==='mic'){ teardownMic(); showHint('마이크 연결이 끊겼어요', 2800); } });
     });
     AUDIO.state = 'live'; AUDIO.mode = 'mic'; AUDIO.failed = false;
     agcInit = false;
@@ -728,9 +797,11 @@ async function connectMic(){
     hideHint();
   } catch(err){
     AUDIO.state = 'error'; AUDIO.mode = 'demo'; AUDIO.failed = true;
+    AUDIO.micErr = (err && (err.name || err.message)) || 'Error';
     updateMicUI();
-    const denied = err && (err.name==='NotAllowedError' || err.name==='SecurityError' || err.name==='PermissionDeniedError');
-    showHint(denied ? '마이크 권한이 없어 데모로 재생 중 — 다시 시도하려면 마이크 버튼' : '마이크를 열지 못해 데모로 재생 중', 4200);
+    if (barVisible) resetBarTimer();
+    const denied = isMicDeniedError(err);
+    showHint(denied ? '마이크 권한이 없어 데모로 재생 중 — 다시 시도하려면 마이크 버튼' : '마이크를 열지 못해 데모로 재생 중 (' + AUDIO.micErr + ')', 4200);
   }
 }
 
@@ -740,6 +811,7 @@ function teardownMic(){
   try { if (AUDIO.analyser) AUDIO.analyser.disconnect(); } catch(e){}
   try { if (AUDIO.zeroGain) AUDIO.zeroGain.disconnect(); } catch(e){}
   AUDIO.stream = AUDIO.src = AUDIO.analyser = AUDIO.zeroGain = AUDIO.buf = null;
+  AUDIO.silent = false; AUDIO.silentMs = 0; AUDIO.micPeakDb = null;
   AUDIO.state = 'idle'; AUDIO.mode = 'demo';
   updateMicUI();
 }
@@ -748,6 +820,24 @@ function readMicTargets(dt){
   const an = AUDIO.analyser, buf = AUDIO.buf, bands = AUDIO.bands;
   if (!an || !buf || !bands) return;
   an.getByteFrequencyData(buf);
+  // 진단: 전체 버퍼 합(무음 감지) + 피크 dB
+  let bufSum = 0, peakByte = 0;
+  for (let k=0;k<buf.length;k++){ const v = buf[k]; bufSum += v; if (v > peakByte) peakByte = v; }
+  AUDIO.micPeakDb = Math.round(-100 + (peakByte/255)*90);
+  const nowMs = performance.now();
+  if (bufSum === 0){
+    AUDIO.silentMs += dt*1000;
+    if (AUDIO.silentMs >= 500){
+      AUDIO.silent = true;
+      // iOS Safari 무음 방지: 500ms 이상 연속 0이면 resume 재시도(1.5초 간격)
+      if (nowMs - (AUDIO.lastResumeAt||0) > 1500){
+        AUDIO.lastResumeAt = nowMs;
+        try { if (AUDIO.ctx) AUDIO.ctx.resume(); } catch(e){}
+      }
+    }
+  } else {
+    AUDIO.silentMs = 0; AUDIO.silent = false;
+  }
   const gainOffset = gainDb - 12;
   for (let i=0;i<COLS;i++){
     const b = bands[i];
@@ -762,9 +852,9 @@ function readMicTargets(dt){
       if (val > mx) mx = val;
     }
     const byte = wsum>0 ? ((sum/wsum)*0.72 + mx*0.28) : (buf[b.centerBin]||0);
-    const rawDb = -95 + (byte/255)*80;             // -95 .. -15 dB
+    const rawDb = -100 + (byte/255)*90;            // -100 .. -10 dB (fftSize 2048)
     const gatedDb = rawDb + gainOffset;
-    const gate = smoothstep(-90, -66, gatedDb);     // hiss gate before tilt
+    const gate = smoothstep(-96, -72, gatedDb);     // 조용한 거실 소리에도 반응하도록 게이트 하향
     DBS[i] = gatedDb + tilt*b.oct;                  // treble pre-emphasis (tilt dB/oct)
     TARGETS[i] = gate;                              // temporarily store gate
   }
@@ -791,6 +881,7 @@ function readMicTargets(dt){
       TARGETS[i] = Math.pow(clamp(v,0,1), 1.35) * TARGETS[i];
     }
   }
+  if (nowMs - (AUDIO.lastMetaAt||0) > 250){ AUDIO.lastMetaAt = nowMs; updateMicMeta(); }
 }
 
 /* ---------- musical demo generator ---------- */
@@ -1339,6 +1430,7 @@ const bar = document.getElementById('bar');
 const hintEl = document.getElementById('hint');
 const micBtn = document.getElementById('micBtn');
 const micLabel = document.getElementById('micLabel');
+const micMeta = document.getElementById('micMeta');
 const tiltEl = document.getElementById('tilt');
 const tiltVal = document.getElementById('tiltVal');
 const gainEl = document.getElementById('gain');
@@ -1385,12 +1477,32 @@ function setTheme(k, save){
   updateThemeUI();
 }
 
+function micMetaText(){
+  if (AUDIO.state === 'connecting') return '연결 중…';
+  if (AUDIO.mode === 'mic' && AUDIO.state === 'live'){
+    const db = (AUDIO.micPeakDb == null) ? -100 : AUDIO.micPeakDb;
+    return (AUDIO.silent ? ('LIVE ' + db + 'dB · 무음?') : ('LIVE ' + db + 'dB'));
+  }
+  if (AUDIO.state === 'error' || AUDIO.state === 'unsupported'){
+    return '오류: ' + (AUDIO.micErr || AUDIO.state);
+  }
+  return '대기 · 탭해서 연결';
+}
+function updateMicMeta(){
+  if (!micMeta) return;
+  const txt = micMetaText();
+  if (micMeta.textContent !== txt) micMeta.textContent = txt;
+  if (micMeta.getAttribute('data-state') !== AUDIO.state) micMeta.setAttribute('data-state', AUDIO.state);
+  micMeta.title = txt;
+}
+
 function updateMicUI(){
   const live = (AUDIO.mode === 'mic' && AUDIO.state === 'live');
   micBtn.classList.toggle('on', live);
   micBtn.classList.toggle('busy', AUDIO.state === 'connecting');
   micBtn.setAttribute('aria-pressed', live ? 'true' : 'false');
   micLabel.textContent = (AUDIO.state === 'connecting') ? '연결 중…' : (live ? '마이크 ON' : '마이크');
+  updateMicMeta();
 }
 
 function updateSliderUI(){
@@ -1406,6 +1518,8 @@ function updateSliderUI(){
 let firstTapDone = false;
 
 function onScreenTap(e){
+  // user activation 안에서 동기적으로 AudioContext 준비(먼저 resume)
+  ensureAudioCtx();
   showBar();
   if (!firstTapDone){
     firstTapDone = true;
@@ -1421,11 +1535,28 @@ function onScreenTap(e){
   }
 }
 
-canvas.addEventListener('pointerdown', function(e){
-  e.preventDefault();
+/* iOS Safari 호환: click(신뢰된 user gesture)에서 connectMic 실행, preventDefault 금지 */
+let lastTapHandledAt = 0, pointerUpFallback = 0;
+function handleScreenTap(e){
+  const now = Date.now();
+  if (now - lastTapHandledAt < 120) return;      // pointerup→click 중복 호출 가드
+  lastTapHandledAt = now;
+  clearTimeout(pointerUpFallback); pointerUpFallback = 0;
   onScreenTap(e);
   resetBarTimer();
-}, { passive:false });
+}
+canvas.addEventListener('click', function(e){ handleScreenTap(e); });
+canvas.addEventListener('pointerup', function(e){
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  ensureAudioCtx();
+  const stamp = Date.now();
+  clearTimeout(pointerUpFallback);
+  pointerUpFallback = setTimeout(function(){
+    pointerUpFallback = 0;
+    if (lastTapHandledAt >= stamp) return;       // click이 이미 처리함
+    handleScreenTap(e);
+  }, 320);
+}, { passive:true });
 
 document.addEventListener('contextmenu', function(e){ e.preventDefault(); });
 
@@ -1535,6 +1666,11 @@ document.addEventListener('visibilitychange', function(){
   if (document.visibilityState === 'visible'){
     requestWakeLock();
     lastNow = performance.now();
+    // iOS에서 백그라운드 전환 후 interrupted/suspended 된 컨텍스트 복구
+    if (AUDIO.mode === 'mic' && AUDIO.ctx && AUDIO.ctx.state !== 'running'){
+      try { const p = AUDIO.ctx.resume(); if (p && p.catch) p.catch(function(){}); } catch(err){}
+    }
+    updateMicMeta();
   }
 });
 
@@ -1552,7 +1688,7 @@ function init(){
   window.__sa16 = {
     get theme(){ return theme; },
     setTheme: setTheme,
-    get state(){ return { theme: theme, mode: AUDIO.mode, audioState: AUDIO.state, levels: Array.from(levels), peaks: Array.from(peaks), energy: energySm, err: lastErr, hasGeom: !!geomC, tilt: tilt, gain: gainDb, agc: agcOn }; }
+    get state(){ return { theme: theme, mode: AUDIO.mode, audioState: AUDIO.state, levels: Array.from(levels), peaks: Array.from(peaks), energy: energySm, err: lastErr, hasGeom: !!geomC, tilt: tilt, gain: gainDb, agc: agcOn, audioCtxState: AUDIO.ctx ? AUDIO.ctx.state : 'none', micPeakDb: AUDIO.micPeakDb, micErr: AUDIO.micErr, micConstraints: AUDIO.micConstraints, micSilent: AUDIO.silent }; }
   };
   lastNow = performance.now();
   requestAnimationFrame(function(t){
