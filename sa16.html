@@ -46,6 +46,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
   opacity:0;transition:opacity 1.4s ease;
 }
 #hint.show{opacity:1}
+body.bar-open #hint{bottom:calc(94px + env(safe-area-inset-bottom,0px))}
 
 /* 다크 반투명 플로팅 컨트롤 바 */
 #bar{
@@ -53,6 +54,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
   transform:translate(-50%,14px);
   z-index:10;display:flex;align-items:center;flex-wrap:wrap;justify-content:center;
   gap:8px 10px;
+  width:max-content;
   max-width:calc(100vw - 16px);
   padding:10px 14px;
   border-radius:20px;
@@ -143,6 +145,7 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border:1px solid rgba
   input[type=range]{width:82px}
   .ctl .cv{min-width:52px;font-size:11px}
   #hint{font-size:12px;bottom:calc(24px + env(safe-area-inset-bottom,0px))}
+  body.bar-open #hint{bottom:calc(136px + env(safe-area-inset-bottom,0px))}
 }
 </style>
 </head>
@@ -1354,11 +1357,11 @@ function resetBarTimer(){
   if (barVisible) hideTimer = setTimeout(hideBar, 4000);
 }
 function showBar(){
-  if (!barVisible){ barVisible = true; bar.classList.add('show'); bar.setAttribute('aria-hidden','false'); }
+  if (!barVisible){ barVisible = true; bar.classList.add('show'); bar.setAttribute('aria-hidden','false'); document.body.classList.add('bar-open'); }
   resetBarTimer();
 }
 function hideBar(){
-  barVisible = false; bar.classList.remove('show'); bar.setAttribute('aria-hidden','true');
+  barVisible = false; bar.classList.remove('show'); bar.setAttribute('aria-hidden','true'); document.body.classList.remove('bar-open');
 }
 
 function updateThemeUI(){
