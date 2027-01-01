@@ -1,0 +1,18 @@
+{
+  "name": "SA-16 골드 — 오디오룸 스크린세이버",
+  "short_name": "SA-16 골드",
+  "description": "EMD-HM SA-16 스타일 골드 그라데이션 이퀄라이저 — 샴페인 · 브라스 앰버 · 크리스탈 골드 3테마, 마이크 실시간 반응",
+  "lang": "ko",
+  "start_url": "./sa16.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "fullscreen"],
+  "orientation": "any",
+  "background_color": "#050403",
+  "theme_color": "#050403",
+  "icons": [
+    { "src": "icons/ambient-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/ambient-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/ambient-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
