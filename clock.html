@@ -14,7 +14,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/clock-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600&family=Noto+Sans+KR:wght@300;400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600&family=Quicksand:wght@400;500;600&family=Noto+Sans+KR:wght@300;400;500;600&display=swap">
 <style>
 /* ============================================================
    탁상시계 · 다크 + 웜골드 (오디오룸 깔맞춤) — iPad 전체화면 반응형
@@ -113,29 +113,51 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
   padding:clamp(6px,1.5vh,18px) 0;
 }
 .clock{
-  display:flex;align-items:stretch;
+  display:flex;align-items:center;
   font-size:var(--u);
   transform:translateY(-.012em);
   cursor:pointer;
 }
 .hm{
-  font-family:'Inter',sans-serif;font-weight:400;font-size:1em;line-height:.84;
-  letter-spacing:-.022em;white-space:nowrap;
-  background:linear-gradient(180deg,#fcf4e4 0%,#f3dab0 40%,#e3b274 74%,#cf9956 100%);
-  -webkit-background-clip:text;background-clip:text;color:transparent;
-  filter:drop-shadow(0 .034em .115em rgba(224,164,92,.16));
+  display:inline-flex;align-items:center;
+  height:.913em;
+  font-family:'Quicksand','Inter',sans-serif;font-weight:500;font-size:1em;line-height:.86;
+  letter-spacing:-.015em;white-space:nowrap;
+  filter:drop-shadow(0 .034em .115em rgba(224,164,92,.18));
   padding-right:.02em;
 }
+/* 시·분 숫자만 세로 +30% — 콜론·AM/PM·초는 그대로
+   (translateY는 세로로 늘어난 숫자 잉크를 칸 가운데로 옮기는 보정)
+   그라디언트는 배경 클립 대신 숫자 span 자체에 직접 건다(상속 버그 방지) */
+.dig{
+  display:inline-block;
+  transform:translateY(-.0235em) scaleY(1.30);transform-origin:50% 50%;
+  line-height:.86;
+  padding:0 .02em;
+  background:linear-gradient(180deg,#fcf4e4 0%,#f3dab0 40%,#e3b274 74%,#cf9956 100%);
+  -webkit-background-clip:text;background-clip:text;
+  color:transparent;-webkit-text-fill-color:transparent;
+}
+/* 콜론: 정원 두 점(세로로 늘리지 않음) — 아래 점이 숫자 베이스라인에 앉도록 하단 정렬 */
+.col{
+  display:inline-flex;flex-direction:column;justify-content:center;align-items:center;
+  align-self:flex-end;
+  gap:.26em;margin:0 .02em;
+}
+.col i{
+  display:block;width:.135em;height:.135em;border-radius:50%;
+  background:linear-gradient(180deg,#f6e2be 0%,#dea969 100%);
+}
 .side{
-  display:flex;flex-direction:column;align-items:flex-start;
-  padding-top:.062em;padding-bottom:.028em;margin-left:.06em;
+  display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;
+  height:.913em;padding-top:.006em;margin-left:.06em;
 }
 .ampm{
   font-size:.094em;font-weight:600;letter-spacing:.34em;color:#e9b97c;
   line-height:1;text-shadow:0 0 .64em rgba(224,164,92,.35);
 }
 .sec{
-  margin-top:auto;font-size:.17em;font-weight:400;letter-spacing:.01em;
+  margin-top:auto;margin-bottom:-.036em;transform:translateY(.08em);font-size:.17em;font-weight:400;letter-spacing:.01em;
   color:rgba(244,237,226,.5);line-height:1;
 }
 
@@ -245,7 +267,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
 
     <div class="clockwrap">
       <div class="clock" id="clock" role="button" tabindex="0" aria-label="시계 — 탭하여 설정">
-        <div class="hm" id="hm">6:58</div>
+        <div class="hm" id="hm"><span class="dig" id="hmH">6</span><span class="col" aria-hidden="true"><i></i><i></i></span><span class="dig" id="hmM">58</span></div>
         <div class="side">
           <span class="ampm" id="ampm">PM</span>
           <span class="sec" id="sec">:24</span>
@@ -326,7 +348,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
   function $(id){ return document.getElementById(id); }
   var screenEl = $('screen');
   var shiftEl = $('shift');
-  var hmEl = $('hm');
+  var hmHEl = $('hmH');
+  var hmMEl = $('hmM');
   var ampmEl = $('ampm');
   var secEl = $('sec');
   var dateNumEl = $('dateNum');
@@ -390,16 +413,17 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
     var now = new Date();
     var h = now.getHours(), m = now.getMinutes(), s = now.getSeconds();
 
-    var hmText, ampmText;
+    var hmH, hmM, ampmText;
     if (settings.hour24) {
-      hmText = pad2(h) + ':' + pad2(m);
+      hmH = pad2(h); hmM = pad2(m);
       ampmText = '';
     } else {
       var h12 = h % 12; if (h12 === 0) h12 = 12;
-      hmText = h12 + ':' + pad2(m);
+      hmH = String(h12); hmM = pad2(m);
       ampmText = h < 12 ? 'AM' : 'PM';
     }
-    if (hmEl.textContent !== hmText) hmEl.textContent = hmText;
+    if (hmHEl.textContent !== hmH) hmHEl.textContent = hmH;
+    if (hmMEl.textContent !== hmM) hmMEl.textContent = hmM;
     if (ampmEl.textContent !== ampmText) ampmEl.textContent = ampmText;
     ampmEl.style.display = ampmText ? '' : 'none';
 
