@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>탁상시계 · 서울 송파구</title>
+<title>탁상시계 · 송파구</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -128,25 +128,42 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
 }
 .hm{
   display:inline-flex;align-items:center;
+  box-sizing:content-box;
   height:.913em;
   font-family:'Oswald','Inter',sans-serif;font-weight:300;
-  font-size:var(--hmfs);line-height:.86;
+  font-size:var(--hmfs);line-height:1;
   letter-spacing:.02em;white-space:nowrap;
   filter:drop-shadow(0 .034em .115em rgba(224,164,92,.18));
-  padding-right:.02em;
+  overflow:visible;
+  /* iPadOS Safari: filter 층이 상자 밖 숫자를 자르지 않도록 넉넉한 패딩 상자로 감싼다.
+     음수 마진으로 상쇄 → 레이아웃 칸·내용 상자 위치(세로 가운데·flex-end 기준)·클록 높이는 종전과 동일. */
+  padding:.54em .26em .48em .24em;
+  margin:-.54em -.24em -.48em -.24em;
+  /* 패딩 상자가 하단 배지까지 덮으므로 .hm 자체는 클릭을 통과시키고, 시계 탭은 #clock 상자가 받는다 */
+  pointer-events:none;
 }
 /* 시·분 숫자만 살짝 좁고 길게 — Oswald Light 300 + scale(.95,1.12).
    그라디언트는 배경 클립 대신 숫자 span 자체에 직접 건다(상속 버그 방지) */
 .dig{
   display:inline-block;
-  transform:translateY(-.02em) scale(.95,1.12);transform-origin:center bottom;
-  line-height:.86;
-  padding:0 .02em;
+  /* 종전 scale·translate 로 숫자 잉크 위치 그대로 — 패딩 상자가 커진 만큼 scale 기준점(상자 아래끝)이 내려가 +.0102em 로 보정(실측 잉크 위치 종전과 ±0.2px) */
+  transform:translateY(.0102em) scale(.95,1.12);transform-origin:center bottom;
+  /* iPadOS Safari(WebKit)는 background-clip:text 를 요소 상자 안쪽에만 칠해서
+     line-height .86 상자 밖으로 뻗은 숫자 아래끝(3·5·6·8·9·0 곡선)이 잘렸다 →
+     줄박스(1.18em)와 패딩으로 상자를 키워 모든 글리프가 사방 여유 있게 들어오게 함.
+     패딩은 음수 마진으로 상쇄 → 차지하는 칸은 종전(line-height .86 + 좌우 .02em) 그대로. */
+  line-height:1.18;
+  padding:.14em .12em .12em;
+  margin:-.14em -.10em -.12em;
   /* Oswald 글리프 박스가 줄박스보다 커서 히트영역이 하단 배지까지 번짐 → 숫자는 클릭 통과(.hm/시계가 대신 받음) */
   pointer-events:none;
-  background:linear-gradient(180deg,#fcf6ea 0%,#f5dfb8 45%,#e5b679 80%,#d49d5b 100%);
+  background-image:linear-gradient(180deg,#fcf6ea 0%,#f5dfb8 45%,#e5b679 80%,#d49d5b 100%);
+  background-repeat:no-repeat;
   -webkit-background-clip:text;background-clip:text;
   color:transparent;-webkit-text-fill-color:transparent;
+  /* 그라디언트는 종전 숫자 칸(높이 .86em, 내용 위 .16em)과 같은 자리에서 시작하도록 고정 → 숫자에 입혀지는 색 흐름 동일 */
+  background-size:100% .86em;
+  background-position:0 .30em;
 }
 /* 콜론: 완전한 원형 두 점(늘리지 않음) — 숫자 세로 가운데에 오도록 translateY */
 .col{
@@ -260,7 +277,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
         </div>
         <div class="wx-text">
           <div class="wline">
-            <span class="place">서울 송파구</span>
+            <span class="place">송파구</span>
             <span class="temp" id="wxTemp">--°</span>
             <span class="cond" id="wxCond">불러오는 중</span>
           </div>
@@ -273,7 +290,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
       </div>
 
       <button class="date" id="dateBtn" type="button" aria-label="화면 설정 열기" aria-expanded="false" aria-controls="panel">
-        <span class="d-num" id="dateNum">2026.12.26</span>
+        <span class="d-num" id="dateNum">01.02</span>
         <span class="d-day" id="dateDay">토</span>
       </button>
     </header>
@@ -444,7 +461,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
     if (secEl.textContent !== secText) secEl.textContent = secText;
     secEl.style.display = settings.seconds ? '' : 'none';
 
-    var dateText = now.getFullYear() + '.' + pad2(now.getMonth() + 1) + '.' + pad2(now.getDate());
+    var dateText = pad2(now.getMonth() + 1) + '.' + pad2(now.getDate());
     if (dateNumEl.textContent !== dateText) dateNumEl.textContent = dateText;
     var dayText = DAYS[now.getDay()];
     if (dateDayEl.textContent !== dayText) dateDayEl.textContent = dayText;
