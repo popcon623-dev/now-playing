@@ -14,7 +14,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/clock-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600&family=Quicksand:wght@400;500;600&family=Noto+Sans+KR:wght@300;400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600&family=Oswald:wght@200;300;400&family=Noto+Sans+KR:wght@300;400;500;600&display=swap">
 <style>
 /* ============================================================
    탁상시계 · 다크 + 웜골드 (오디오룸 깔맞춤) — iPad 전체화면 반응형
@@ -42,6 +42,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
   font-variant-numeric:tabular-nums lining-nums;
   /* 반응형 기준: 시계 숫자 크기(--u)·가로/세로 여백(4.5vw 기준, 세이프에어리어 반영) */
   --u:min(29vw,49vh);
+  --hmfs:clamp(130px,min(34vw,58vh),385px);
   --px:max(clamp(18px,4.5vw,56px),env(safe-area-inset-left,0px));
   --pxr:max(clamp(18px,4.5vw,56px),env(safe-area-inset-right,0px));
   --pt:max(clamp(16px,5.2vh,44px),env(safe-area-inset-top,0px));
@@ -75,42 +76,49 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
 /* ---------- 상단: 날씨(좌) · 날짜(우) ---------- */
 .top{
   flex:none;
-  display:flex;justify-content:space-between;align-items:flex-start;gap:20px;
+  display:flex;justify-content:space-between;align-items:flex-start;
+  gap:clamp(10px,1.4vw,16px);
+  padding:clamp(6px,3.76vh,28px) clamp(0px,2.4vw,38px) 0;
 }
-.weather{display:flex;align-items:flex-start;gap:clamp(10px,1.55vw,16px);min-width:0}
+.weather{display:flex;align-items:flex-start;gap:clamp(8px,1.55vw,16px);min-width:0}
 .wx-icon{
-  flex:none;width:clamp(30px,4.6vw,48px);height:clamp(30px,4.6vw,48px);margin-top:-1px;
+  flex:none;width:clamp(20px,5.5vw,64px);height:clamp(20px,5.5vw,64px);margin-top:2px;
   filter:drop-shadow(0 0 12px rgba(224,164,92,.35));
 }
 .wx-icon svg{display:block;width:100%;height:100%}
 .wline{
-  display:flex;align-items:baseline;gap:clamp(8px,1.35vw,14px);
-  font-size:clamp(19px,3.05vw,34px);font-weight:500;letter-spacing:.01em;line-height:1.2;white-space:nowrap;
+  display:flex;align-items:baseline;gap:clamp(5px,1.35vw,14px);
+  font-size:clamp(13px,3.7vw,44px);font-weight:500;letter-spacing:.01em;line-height:1.15;white-space:nowrap;
 }
 .wline .place{color:rgba(244,237,226,.86)}
 .wline .temp{color:#eab880;font-weight:600;font-size:1.1em;letter-spacing:.01em}
 .wline .cond{color:rgba(244,237,226,.86)}
 .wsub{
-  margin-top:clamp(5px,.9vh,9px);display:flex;align-items:center;
-  font-size:clamp(12.5px,1.9vw,20px);font-weight:400;letter-spacing:.03em;line-height:1.3;
+  margin-top:clamp(3px,1.08vh,9px);display:flex;align-items:center;
+  font-size:clamp(11px,2.3vw,27px);font-weight:400;letter-spacing:.03em;line-height:1.3;
   color:rgba(244,237,226,.56);white-space:nowrap;
 }
 .wsub b{font-weight:600;color:rgba(244,237,226,.86)}
 .wsub i{font-style:normal;color:rgba(224,164,92,.62);margin:0 9px}
 
 .date{
-  flex:none;display:flex;align-items:baseline;gap:clamp(8px,1.35vw,14px);
-  font-size:clamp(19px,2.95vw,33px);line-height:1.2;padding:2px 0 4px;white-space:nowrap;
+  flex:none;display:flex;align-items:baseline;gap:clamp(5px,1.35vw,14px);
+  font-size:clamp(13px,3.7vw,44px);line-height:1.15;padding:2px 0 4px;white-space:nowrap;
 }
 .date .d-num{font-weight:600;letter-spacing:.05em;color:rgba(244,237,226,.72);margin-right:-.05em}
 .date .d-day{font-weight:600;letter-spacing:.05em;color:#e6b174;text-shadow:0 0 16px rgba(224,164,92,.28)}
 .date:active .d-num{color:rgba(244,237,226,.9)}
+/* 좁은 폰 화면: 한 줄 유지하면서 '대체로 맑음' 같은 긴 날씨에도 날짜와 겹치지 않게 */
+@media (max-width:600px){
+  .wline,.date{font-size:clamp(11px,3.45vw,22px)}
+}
 
 /* ---------- 중앙: 시계 ---------- */
 .clockwrap{
   flex:1 1 auto;min-height:0;
   display:flex;align-items:center;justify-content:center;
-  padding:clamp(6px,1.5vh,18px) 0;
+  /* 위 여백을 키워 가운데 정렬 중심을 아래로 내림(744px 높이 기준 약 +32px) */
+  padding:calc(clamp(6px,1.5vh,18px) + clamp(24px,8.6vh,72px)) 0 clamp(6px,1.5vh,18px);
 }
 .clock{
   display:flex;align-items:center;
@@ -121,36 +129,41 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
 .hm{
   display:inline-flex;align-items:center;
   height:.913em;
-  font-family:'Quicksand','Inter',sans-serif;font-weight:500;font-size:1em;line-height:.86;
-  letter-spacing:-.015em;white-space:nowrap;
+  font-family:'Oswald','Inter',sans-serif;font-weight:300;
+  font-size:var(--hmfs);line-height:.86;
+  letter-spacing:.02em;white-space:nowrap;
   filter:drop-shadow(0 .034em .115em rgba(224,164,92,.18));
   padding-right:.02em;
 }
-/* 시·분 숫자만 세로 +30% — 콜론·AM/PM·초는 그대로
-   (translateY는 세로로 늘어난 숫자 잉크를 칸 가운데로 옮기는 보정)
+/* 시·분 숫자만 살짝 좁고 길게 — Oswald Light 300 + scale(.95,1.12).
    그라디언트는 배경 클립 대신 숫자 span 자체에 직접 건다(상속 버그 방지) */
 .dig{
   display:inline-block;
-  transform:translateY(-.0235em) scaleY(1.30);transform-origin:50% 50%;
+  transform:translateY(-.02em) scale(.95,1.12);transform-origin:center bottom;
   line-height:.86;
   padding:0 .02em;
-  background:linear-gradient(180deg,#fcf4e4 0%,#f3dab0 40%,#e3b274 74%,#cf9956 100%);
+  /* Oswald 글리프 박스가 줄박스보다 커서 히트영역이 하단 배지까지 번짐 → 숫자는 클릭 통과(.hm/시계가 대신 받음) */
+  pointer-events:none;
+  background:linear-gradient(180deg,#fcf6ea 0%,#f5dfb8 45%,#e5b679 80%,#d49d5b 100%);
   -webkit-background-clip:text;background-clip:text;
   color:transparent;-webkit-text-fill-color:transparent;
 }
-/* 콜론: 정원 두 점(세로로 늘리지 않음) — 아래 점이 숫자 베이스라인에 앉도록 하단 정렬 */
+/* 콜론: 완전한 원형 두 점(늘리지 않음) — 숫자 세로 가운데에 오도록 translateY */
 .col{
   display:inline-flex;flex-direction:column;justify-content:center;align-items:center;
   align-self:flex-end;
-  gap:.26em;margin:0 .02em;
+  gap:.25em;margin:0 .04em;
+  transform:translateY(-.18em);
 }
 .col i{
-  display:block;width:.135em;height:.135em;border-radius:50%;
-  background:linear-gradient(180deg,#f6e2be 0%,#dea969 100%);
+  display:block;width:.115em;height:.115em;border-radius:50%;
+  background:linear-gradient(180deg,#f7e5c4 0%,#e0ad6c 100%);
 }
 .side{
   display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;
-  height:.913em;padding-top:.006em;margin-left:.06em;
+  /* AM/PM 잉크 윗선을 숫자 윗선에, :ss 베이스라인을 숫자 베이스라인에 맞춤 */
+  align-self:flex-end;height:calc(var(--hmfs) * .915);transform:translateY(calc(var(--hmfs) * -.0479));
+  padding-top:.006em;margin-left:.06em;
 }
 .ampm{
   font-size:.094em;font-weight:600;letter-spacing:.34em;color:#e9b97c;
@@ -171,7 +184,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
   background:linear-gradient(90deg,rgba(224,164,92,0) 0%,rgba(224,164,92,.22) 12%,rgba(224,164,92,.62) 50%,rgba(224,164,92,.22) 88%,rgba(224,164,92,0) 100%);
 }
 .meta{
-  margin-top:clamp(10px,2.8vh,22px);display:flex;align-items:center;gap:clamp(9px,1.5vw,15px);
+  margin-top:clamp(8px,1.9vh,16px);display:flex;align-items:center;gap:clamp(9px,1.5vw,15px);
   font-size:clamp(12.5px,1.85vw,19px);font-weight:400;letter-spacing:.03em;
   color:rgba(244,237,226,.64);white-space:nowrap;
 }
